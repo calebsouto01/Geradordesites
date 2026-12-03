@@ -12,14 +12,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect("/login");
-  const { data: credits } = await supabase.rpc("credits_remaining");
+  const [{ data: credits }, { count: pendentes }] = await Promise.all([
+    supabase.rpc("credits_remaining"),
+    supabase.from("aprovacoes").select("id", { count: "exact", head: true }).eq("status", "pendente").or(`expira_em.is.null,expira_em.gt.${new Date().toISOString()}`),
+  ]);
   const level = credits === 0 ? "zero" : credits !== null && credits <= 9 ? "low" : "";
   return (
     <div className="shell">
       <EscClose />
       <aside className="side">
         <Link href="/" className="brand"><span className="logo">◎</span>Gerador de Sites</Link>
-        <NavLinks />
+        <NavLinks pendentes={pendentes ?? 0} />
         <span className="sp" />
         <ThemeToggle />
         <Link href="/plano" className={`quota ${level}`} title="Plano e créditos">
