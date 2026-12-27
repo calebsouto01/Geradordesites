@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useLoja } from "@/lib/loja/useLoja";
+import SiteEmpresaForm from "@/components/SiteEmpresaForm";
 import PagamentoMercadoPago from "@/components/PagamentoMercadoPago";
 import { deCentavos, mensagemErro, paraCentavos, pode } from "@/lib/loja/types";
 
@@ -81,6 +82,7 @@ export default function Vitrine() {
           )}
         </form>
       )}
+      {carregado && existe && donoId && <SiteEmpresaForm supabase={supabase} donoId={donoId} slug={form.slug} dono={admin} />}
       {carregado && existe && donoId && <PagamentoMercadoPago supabase={supabase} donoId={donoId} dono={admin} />}
       <p className="mut" style={{ marginTop: 14 }}>Só aparecem na vitrine os produtos ativos e com estoque (ou sob encomenda). Pagamento online por cartão e Pix vem na próxima parte desta etapa.</p>
     </>

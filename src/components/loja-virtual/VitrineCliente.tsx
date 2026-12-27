@@ -21,6 +21,7 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
   const [robo, setRobo] = useState("");
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
+  const [adicionado, setAdicionado] = useState<string | null>(null); // aviso "adicionado ao carrinho" no topo da gaveta
 
   const porId = useMemo(() => new Map(vitrine.produtos.map((p) => [p.id, p])), [vitrine.produtos]);
 
@@ -65,11 +66,27 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
   const desconto = cot?.desconto_centavos ?? 0;
   const total = subtotal + frete - desconto;
 
+  // Vindo do site da empresa (?produto=ID): abre direto os detalhes do produto.
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get("produto"));
+    const p = id ? vitrine.produtos.find((x) => x.id === id) : null;
+    if (p) setDetalhe(p);
+  }, [vitrine.produtos]);
+
+  // Gaveta aberta: Esc fecha e a página atrás não rola.
+  useEffect(() => {
+    if (!aberto) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAberto(false); };
+    document.addEventListener("keydown", esc);
+    const antes = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", esc); document.body.style.overflow = antes; };
+  }, [aberto]);
+
   const escolhido = (p: ProdutoVitrine) => qtd[p.id] ?? 1;
   function adicionar(p: ProdutoVitrine) {
     setCarrinho((c) => ({ ...c, [p.id]: Math.min((c[p.id] ?? 0) + escolhido(p), p.maximo) }));
     setQtd((q) => ({ ...q, [p.id]: 1 }));
-    setAberto(true); setEtapa("carrinho"); setDetalhe(null);
+    setAdicionado(p.nome); setAberto(true); setEtapa("carrinho"); setDetalhe(null);
   }
   const mudar = (p: ProdutoVitrine, q: number) => setCarrinho((c) => { const n = { ...c }; if (q <= 0) delete n[p.id]; else n[p.id] = Math.min(q, p.maximo); return n; });
 
@@ -96,11 +113,12 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
   return (
     <>
       <header className="lv-topo">
-        <span className="lv-marca">{vitrine.nome}</span>
+        {vitrine.site_ativo ? <Link href={`/empresa/${slug}`} className="lv-marca" title="Voltar ao site da empresa">{vitrine.nome}</Link> : <span className="lv-marca">{vitrine.nome}</span>}
         <nav className="lv-nav">
+          {vitrine.site_ativo && <Link href={`/empresa/${slug}`} className="lv-link lv-semsub">Início</Link>}
           <Link href={`/online/${slug}/consultar`} className="lv-link">Consultar pedido</Link>
         </nav>
-        <button type="button" className="lv-carrinhobtn" onClick={() => { setAberto(true); setEtapa("carrinho"); }} aria-label={`Abrir carrinho, ${itensTotal} itens`}>
+        <button type="button" className="lv-carrinhobtn" onClick={() => { setAdicionado(null); setAberto(true); setEtapa("carrinho"); }} aria-label={`Abrir carrinho, ${itensTotal} itens`}>
           Carrinho <span className="lv-badge">{itensTotal}</span>
         </button>
       </header>
@@ -151,16 +169,18 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
 
       {aberto && (
         <div className="lv-fundo lv-lado" onClick={() => setAberto(false)} role="presentation">
-          <aside className="lv-gaveta" role="dialog" aria-modal="true" aria-label="Carrinho" onClick={(e) => e.stopPropagation()}>
+          <aside className="lv-gaveta" data-etapa={etapa} role="dialog" aria-modal="true" aria-label="Carrinho" onClick={(e) => e.stopPropagation()}>
             <div className="lv-gtopo"><h2>{etapa === "carrinho" ? "Seu carrinho" : "Seus dados e entrega"}</h2><button type="button" className="lv-x" onClick={() => setAberto(false)} aria-label="Fechar carrinho">✕</button></div>
 
             {etapa === "carrinho" && (
               <>
-                {!linhas.length && <p className="lv-vazio">Seu carrinho está vazio.</p>}
+                {adicionado && <p className="lv-adicionado" role="status"><span aria-hidden>✓</span><span><b>{adicionado}</b> foi adicionado ao carrinho</span></p>}
+                {!linhas.length && <><p className="lv-vazio">Seu carrinho está vazio.</p><button type="button" className="lv-btn lv-grande" onClick={() => setAberto(false)}>Ver produtos</button></>}
                 <ul className="lv-itens">
                   {linhas.map(({ p, q }) => (
                     <li key={p.id}>
-                      <span className="lv-iname">{p.nome}<small>{brl(p.preco_centavos)} cada</small></span>
+                      <span className="lv-ifoto" aria-hidden>{p.foto_url ? <img src={p.foto_url} alt="" /> : "▤"}</span>
+                      <span className="lv-iname">{p.nome}<small>{brl(p.preco_centavos)} cada</small><button type="button" className="lv-remover" onClick={() => mudar(p, 0)}>Remover</button></span>
                       <span className="lv-stepper">
                         <button type="button" onClick={() => mudar(p, q - 1)} aria-label={`Diminuir ${p.nome}`}>−</button>
                         <b>{q}</b>
@@ -175,7 +195,8 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
                     <p><span>Produtos</span><span>{brl(subtotal)}</span></p>
                     <p className="lv-mut">O frete é calculado pelo seu CEP na próxima etapa.</p>
                     <p className="lv-total"><span>Subtotal</span><span>{brl(subtotal)}</span></p>
-                    <button type="button" className="lv-btn lv-grande" onClick={() => setEtapa("dados")}>Continuar</button>
+                    <button type="button" className="lv-btn lv-grande" onClick={() => setEtapa("dados")}>Finalizar compra</button>
+                    <button type="button" className="lv-btn lv-sec lv-grande" onClick={() => setAberto(false)}>Continuar comprando</button>
                   </div>
                 )}
               </>
