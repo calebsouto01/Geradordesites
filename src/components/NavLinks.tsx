@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 const items = [
   ["/", "Início", "◎", "Início"],
   ["/aprovacoes", "Aprovações", "✓", "Aprovar"],
+  ["/loja", "Loja e fábrica", "▤", "Loja"],
   ["/social", "Social media", "◈", "Social"],
   ["/busca", "Prospecção", "⌕", "Prospecção"],
   ["/sites", "Criar site", "✦", "Sites"],
