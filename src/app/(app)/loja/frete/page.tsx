@@ -26,6 +26,7 @@ export default function Frete() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busca, setBusca] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pino, setPino] = useState<{ lat: number; lng: number } | null>(null);
   const [sim, setSim] = useState({ cep: "", qtd: "1" });
   const [simRes, setSimRes] = useState("");
 
@@ -44,6 +45,17 @@ export default function Frete() {
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => { setForm((f) => ({ ...f, [k]: v })); setMsg(null); };
 
+  async function confirmarPino() {
+    if (!pino) return;
+    await salvarOrigem(pino.lat, pino.lng, busca.trim() || "Local marcado no mapa");
+    setPino(null);
+  }
+
+  function minhaLocalizacao() {
+    if (!navigator.geolocation) return setMsg({ ok: false, text: "Seu navegador não permite obter a localização." });
+    navigator.geolocation.getCurrentPosition((p) => { setPino({ lat: p.coords.latitude, lng: p.coords.longitude }); setMsg(null); }, () => setMsg({ ok: false, text: "Não foi possível obter sua localização. Clique no mapa para colocar o alfinete." }), { timeout: 8000 });
+  }
+
   async function salvarOrigem(lat: number, lng: number, rotulo: string) {
     if (!admin || !temLoja) return;
     const { error } = await supabase.from("loja_config").update({ origem_lat: Number(lat.toFixed(6)), origem_lng: Number(lng.toFixed(6)), origem_rotulo: rotulo.slice(0, 200) || null }).eq("dono_id", donoId!);
@@ -58,7 +70,8 @@ export default function Frete() {
     setMsg(null);
     const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(busca)}`).then((x) => x.json()).catch(() => null);
     if (!r?.length) return setMsg({ ok: false, text: "Endereço não encontrado. Tente com cidade e estado, ou clique no mapa." });
-    salvarOrigem(parseFloat(r[0].lat), parseFloat(r[0].lon), busca.trim());
+    setPino({ lat: parseFloat(r[0].lat), lng: parseFloat(r[0].lon) });
+    setMsg({ ok: true, text: "Alfinete colocado. Arraste-o para o ponto exato e confirme." });
   }
 
   function editar(r: Regra) {
@@ -124,15 +137,23 @@ export default function Frete() {
 
       <section className="panel" style={{ marginBottom: 16 }}>
         <h2 style={{ marginTop: 0 }}>1. Onde fica a fábrica</h2>
-        <p className="mut">Clique no mapa para marcar o local, ou busque pelo endereço. Os círculos verdes mostram as regras por distância.</p>
+        <p className="mut">Clique no mapa para colocar o alfinete (ou busque pelo endereço), arraste-o até o ponto exato e confirme. Os círculos verdes mostram as regras por distância.</p>
         {admin && temLoja && (
           <form onSubmit={buscarEndereco} className="actions" style={{ marginBottom: 10 }}>
             <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: Rua Exemplo, 100, Campinas SP" style={{ flex: 1, minWidth: 220 }} />
             <button type="submit" className="ghost">Buscar no mapa</button>
+            <button type="button" className="ghost" onClick={minhaLocalizacao}>Usar minha localização</button>
           </form>
         )}
-        <Mapa origem={origem} raios={raios} pontos={pontos} onEscolher={(lat, lng) => salvarOrigem(lat, lng, "Local marcado no mapa")} />
-        <p className="mut" style={{ marginTop: 8 }}>{origem ? `Fábrica marcada${origem.rotulo ? `: ${origem.rotulo}` : ""}.` : "Local da fábrica ainda não marcado. Sem ele, as regras por distância não funcionam."}</p>
+        <Mapa origem={origem} raios={raios} pontos={pontos} pino={pino} onPino={(lat, lng) => { if (admin && temLoja) { setPino({ lat, lng }); setMsg(null); } }} />
+        {pino && (
+          <div className="actions" style={{ marginTop: 10 }}>
+            <button type="button" onClick={confirmarPino}>Confirmar local da fábrica</button>
+            <button type="button" className="ghost" onClick={() => setPino(null)}>Cancelar</button>
+            <span className="mut">Alfinete em {pino.lat.toFixed(5)}, {pino.lng.toFixed(5)}</span>
+          </div>
+        )}
+        <p className="mut" style={{ marginTop: 8 }}>{origem ? `Fábrica marcada${origem.rotulo ? `: ${origem.rotulo}` : ""}.` : "Local da fábrica ainda não confirmado. Sem ele, as regras por distância não funcionam."}</p>
       </section>
 
       <section className="panel" style={{ marginBottom: 16 }}>

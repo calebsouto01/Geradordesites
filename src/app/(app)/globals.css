@@ -636,3 +636,7 @@ a.quota { text-decoration:none; color:inherit; } .ok { color:var(--ok); }
   .navgrouphead { display:none; }
   .navgroupbody .navlink { padding-left:4px; }
 }
+/* Alfinete do mapa (desenhado em CSS, sem imagens) */
+.alfinete { background: none; border: 0; }
+.alfinete-corpo { display: block; width: 28px; height: 28px; background: #dc2626; border: 3px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 2px 6px rgba(0,0,0,.45); position: relative; top: 2px; }
+.alfinete-corpo::after { content: ""; position: absolute; width: 8px; height: 8px; background: #fff; border-radius: 50%; top: 7px; left: 7px; }
