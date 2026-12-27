@@ -6,7 +6,7 @@ import { brl, deCentavos, mensagemErro, paraCentavos, pode } from "@/lib/loja/ty
 
 const Mapa = dynamic(() => import("@/components/MapaOrigem"), { ssr: false, loading: () => <p className="mut">Carregando mapa…</p> });
 
-type Regra = { id: number; nome: string; tipo: "estado" | "cidade" | "bairro" | "distancia" | "km"; uf: string | null; cidade: string | null; bairro: string | null; distancia_max_km: number | null; centro_lat: number | null; centro_lng: number | null; preco_km_centavos: number | null; usa_peso: boolean; preco_kg_centavos: number | null; frete_centavos: number; frete_gratis_acima_centavos: number | null; desconto_percent: number; prazo_dias: number | null; ativo: boolean };
+type Regra = { id: number; nome: string; tipo: "estado" | "cidade" | "bairro" | "distancia" | "km"; uf: string | null; cidade: string | null; bairro: string | null; distancia_max_km: number | null; centro_lat: number | null; centro_lng: number | null; preco_km_centavos: number | null; usa_peso: boolean; preco_kg_centavos: number | null; frete_centavos: number; frete_gratis_acima_centavos: number | null; desconto_percent: number; prazo_dias: number | null; ativo: boolean; prioridade: number };
 const TIPOS_UI = { km: "Km (preço por quilômetro rodado)", distancia: "Raio (a partir de um alfinete)", local: "Local fixo (estado ou cidade)" } as const;
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
 const vazio = { id: 0, nome: "", tipo: "local" as "km" | "distancia" | "local", precoKm: "", kmMax: "", usaPeso: false, precoKg: "", uf: "SP", cidade: "", bairro: "", km: "50", centro: "fabrica" as "fabrica" | "proprio", cLat: "", cLng: "", frete: "", gratis: "", desconto: "", prazo: "", ativo: true };
@@ -33,6 +33,7 @@ export default function Frete() {
   const [busy, setBusy] = useState(false);
   const [painel, setPainel] = useState<"endereco" | "manual" | null>(null);
   const [manual, setManual] = useState({ lat: "", lng: "" });
+  const [arrasto, setArrasto] = useState<number | null>(null);
   const [cidades, setCidades] = useState<string[]>([]);
   const cacheCidades = useRef<Record<string, string[]>>({});
   const [modo, setModo] = useState<"fabrica" | "regra">("fabrica");
@@ -43,7 +44,7 @@ export default function Frete() {
 
   const carregar = useCallback(async () => {
     const [r, c] = await Promise.all([
-      supabase.from("loja_frete_regras").select("id, nome, tipo, uf, cidade, bairro, distancia_max_km, centro_lat, centro_lng, preco_km_centavos, usa_peso, preco_kg_centavos, frete_centavos, frete_gratis_acima_centavos, desconto_percent, prazo_dias, ativo").order("tipo").order("nome"),
+      supabase.from("loja_frete_regras").select("id, nome, tipo, uf, cidade, bairro, distancia_max_km, centro_lat, centro_lng, preco_km_centavos, usa_peso, preco_kg_centavos, frete_centavos, frete_gratis_acima_centavos, desconto_percent, prazo_dias, ativo, prioridade").order("prioridade").order("id"),
       supabase.from("loja_config").select("slug, origem_lat, origem_lng, origem_rotulo").maybeSingle(),
     ]);
     if (r.error || c.error) setMsg({ ok: false, text: "Não foi possível carregar os dados. Atualize a página." });
@@ -153,6 +154,19 @@ export default function Frete() {
     carregar();
   }
 
+  // Move a regra da posição "de" para "para" e grava a nova ordem (1 = prioridade máxima).
+  async function reordenar(de: number, para: number) {
+    if (!admin || de === para || para < 0 || para >= regras.length) return;
+    const nova = [...regras];
+    const [m] = nova.splice(de, 1);
+    nova.splice(para, 0, m);
+    const antes = regras;
+    setRegras(nova.map((r, i) => ({ ...r, prioridade: i + 1 })));
+    const { error } = await supabase.rpc("loja_reordenar_regras", { p_ids: nova.map((r) => r.id) });
+    if (error) { setRegras(antes); setMsg({ ok: false, text: "Não foi possível salvar a nova ordem. Tente de novo." }); return; }
+    setMsg({ ok: true, text: `Regra "${m.nome}" agora é a prioridade ${para + 1}.` });
+  }
+
   async function excluir(r: Regra) {
     if (!window.confirm(`Excluir a regra "${r.nome}"?`)) return;
     const { error } = await supabase.from("loja_frete_regras").delete().eq("id", r.id);
@@ -169,7 +183,7 @@ export default function Frete() {
     const j = res ? await res.json().catch(() => ({})) : {};
     if (!res?.ok || !j.cotacao) return setSimRes(j.error ?? "Não foi possível simular. A loja precisa estar no ar.");
     const c = j.cotacao, en = j.endereco;
-    setSimRes(`${en.bairro ? en.bairro + ", " : ""}${en.cidade}/${en.uf}: regra "${c.regra}". Frete ${c.frete_centavos ? brl(c.frete_centavos) : "grátis"}${c.desconto_centavos ? `, desconto ${brl(c.desconto_centavos)}` : ""}${c.prazo_dias ? `, prazo ${c.prazo_dias} dias` : ""}${c.distancia_km != null ? `, a ${c.distancia_km} km da fábrica` : ""}. Total do teste: ${brl(c.total_centavos)}.`);
+    setSimRes(`${en.bairro ? en.bairro + ", " : ""}${en.cidade}/${en.uf}: regra "${c.regra}"${c.prioridade ? ` (prioridade ${c.prioridade})` : ""}. Frete ${c.frete_centavos ? brl(c.frete_centavos) : "grátis"}${c.desconto_centavos ? `, desconto ${brl(c.desconto_centavos)}` : ""}${c.prazo_dias ? `, prazo ${c.prazo_dias} dias` : ""}${c.distancia_km != null ? `, a ${c.distancia_km} km da fábrica` : ""}. Total do teste: ${brl(c.total_centavos)}.`);
   }
 
   const raios = useMemo(() => regras.filter((r) => r.tipo === "distancia" && r.ativo && r.distancia_max_km).map((r) => ({ km: Number(r.distancia_max_km), nome: r.nome, lat: r.centro_lat, lng: r.centro_lng })), [regras]);
@@ -241,13 +255,24 @@ export default function Frete() {
 
       <section className="panel" style={{ marginBottom: 16 }}>
         <h2 style={{ marginTop: 0 }}>2. Regras</h2>
-        <p className="mut">Quando mais de uma regra vale para o cliente, o sistema usa a que sai <b>mais barata para ele</b> (frete menos desconto). Se nenhuma vale, usa o frete padrão da aba Vitrine.</p>
+        <p className="mut">O sistema percorre a lista de cima para baixo e usa a <b>primeira regra que vale</b> para o endereço do cliente (a prioridade <b>1</b> é a máxima). O preço não decide: só a ordem. Se nenhuma vale, usa o frete padrão da aba Vitrine. {admin && <>Para mudar a prioridade, <b>arraste a linha</b> ou use as setas ▲ ▼.</>}</p>
         <div className="tablewrap">
           <table className="ltable">
-            <thead><tr><th>Regra</th><th>Tipo e local</th><th>Frete</th><th>Grátis a partir de</th><th>Desconto</th><th>Prazo</th><th></th></tr></thead>
+            <thead><tr><th>Prioridade</th><th>Regra</th><th>Tipo e local</th><th>Frete</th><th>Grátis a partir de</th><th>Desconto</th><th>Prazo</th><th></th></tr></thead>
             <tbody>
-              {regras.map((r) => (
-                <tr key={r.id} style={r.ativo ? undefined : { opacity: 0.5 }}>
+              {regras.map((r, i) => (
+                <tr key={r.id} style={r.ativo ? undefined : { opacity: 0.5 }}
+                  draggable={admin} onDragStart={() => setArrasto(r.id)} onDragEnd={() => setArrasto(null)}
+                  onDragOver={(e) => { if (admin && arrasto !== null) e.preventDefault(); }}
+                  onDrop={(e) => { e.preventDefault(); if (arrasto !== null) { const de = regras.findIndex((x) => x.id === arrasto); if (de >= 0) reordenar(de, i); } setArrasto(null); }}
+                  className={arrasto === r.id ? "arrastando" : undefined}>
+                  <td data-l="Prioridade" style={{ whiteSpace: "nowrap" }}>
+                    {admin && <span className="grip" title="Arraste para mudar a prioridade" aria-hidden>⠿</span>} <b>{i + 1}º</b>{" "}
+                    {admin && <>
+                      <button type="button" className="ghost sm" disabled={i === 0} onClick={() => reordenar(i, i - 1)} title="Subir (aumenta a prioridade)" aria-label={`Subir a regra ${r.nome}`}>▲</button>{" "}
+                      <button type="button" className="ghost sm" disabled={i === regras.length - 1} onClick={() => reordenar(i, i + 1)} title="Descer (diminui a prioridade)" aria-label={`Descer a regra ${r.nome}`}>▼</button>
+                    </>}
+                  </td>
                   <td data-l="Regra">{r.nome}{!r.ativo && <span className="mut"> (desligada)</span>}</td>
                   <td data-l="Local">{r.tipo === "km" ? "Km" : r.tipo === "distancia" ? "Raio" : "Local fixo"}: {descreve(r)}</td>
                   <td data-l="Frete">{freteTxt(r)}</td>
@@ -257,7 +282,7 @@ export default function Frete() {
                   <td>{admin && <><button type="button" className="ghost sm" onClick={() => editar(r)}>Editar</button> <button type="button" className="ghost sm" onClick={() => excluir(r)}>Excluir</button></>}</td>
                 </tr>
               ))}
-              {!regras.length && <tr><td colSpan={7} className="mut">Nenhuma regra ainda. Use o formulário abaixo.</td></tr>}
+              {!regras.length && <tr><td colSpan={8} className="mut">Nenhuma regra ainda. Use o formulário abaixo.</td></tr>}
             </tbody>
           </table>
         </div>
