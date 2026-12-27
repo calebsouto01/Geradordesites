@@ -13,15 +13,24 @@ export default function Login() {
   const [accept, setAccept] = useState(false);
   // Vindo da página da plataforma (?cadastro=1): já abre em "Criar conta".
   useEffect(() => { if (new URLSearchParams(window.location.search).get("cadastro") === "1") setMode("up"); }, []);
-  // Link de recuperação de senha: o Supabase abre uma sessão temporária e avisa com PASSWORD_RECOVERY.
-  useEffect(() => {
-    if (/type=recovery/.test(window.location.hash)) setMode("reset");
-    const { data } = createClient().auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") setMode("reset"); });
-    return () => data.subscription.unsubscribe();
-  }, []);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
+  // Link de recuperação de senha: o Supabase abre uma sessão temporária e avisa com PASSWORD_RECOVERY.
+  // Se o link cair em outra página do sistema, ela nos traz para cá com ?modo=nova-senha (a sessão já existe).
+  useEffect(() => {
+    const supabase = createClient();
+    const hash = window.location.hash;
+    const q = new URLSearchParams(window.location.search);
+    if (/type=recovery/.test(hash)) setMode("reset");
+    if (/error_code=otp_expired|error=access_denied/.test(hash) || q.get("error")) setMsg("Este link expirou ou já foi usado. Peça um novo em “Esqueci minha senha”.");
+    const { data } = supabase.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") { setMode("reset"); setMsg(""); } });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const semSessao = (texto: string) => supabase.auth.getSession().then(({ data: s }) => { if (!s.session) setMsg(texto); return s.session; });
+    if (q.get("modo") === "nova-senha") supabase.auth.getSession().then(({ data: s }) => { if (s.session) setMode("reset"); else setMsg("Este link expirou ou já foi usado. Peça um novo em “Esqueci minha senha”."); });
+    else if (q.get("code")) timer = setTimeout(() => { semSessao("Não foi possível validar o link. Abra-o no mesmo navegador em que pediu a recuperação, ou peça um novo."); }, 4000);
+    return () => { data.subscription.unsubscribe(); if (timer) clearTimeout(timer); };
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

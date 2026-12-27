@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import NavLinks from "@/components/NavLinks";
 import ThemeToggle from "@/components/ThemeToggle";
 import EscClose from "@/components/EscClose";
+import RecoverySentinel from "@/components/RecoverySentinel";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="shell">
       <EscClose />
+      <RecoverySentinel />
       <aside className="side">
         <Link href="/" className="brand"><span className="logo">◎</span>Gerador de Sites</Link>
         <NavLinks pendentes={pendentes ?? 0} />
