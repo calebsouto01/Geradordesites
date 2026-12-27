@@ -3,7 +3,7 @@ export type ProdutoVitrine = { id: number; nome: string; descricao: string | nul
 
 export type Vitrine = {
   nome: string; descricao: string | null; whatsapp: string | null;
-  frete_fixo_centavos: number; frete_gratis_acima_centavos: number | null; pagamento_online?: boolean;
+  frete_fixo_centavos: number; frete_gratis_acima_centavos: number | null; pagamento_online?: boolean; site_ativo?: boolean;
   produtos: ProdutoVitrine[];
 };
 
@@ -41,3 +41,9 @@ export function salvarPedido(slug: string, p: { token: string; numero: number })
     localStorage.setItem(chaveMem(slug), JSON.stringify(l.slice(0, 20)));
   } catch { /* sem memória local */ }
 }
+
+export type SiteEmpresa = {
+  nome: string; descricao: string | null; whatsapp: string | null; loja_ativa: boolean;
+  titulo: string | null; sobre: string | null; diferenciais: string | null; endereco: string | null; horario: string | null; email: string | null; instagram: string | null;
+  destaques: { id: number; nome: string; foto_url: string | null; preco_centavos: number; sob_encomenda: boolean }[];
+};
