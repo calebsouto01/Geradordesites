@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAnonClient } from "@/lib/supabase/anon";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { allowIp, tooMany } from "@/lib/rate";
+import { consultarCep } from "@/lib/cep";
 
 const txt = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 
@@ -31,7 +32,11 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
   if (!admin) return NextResponse.json({ error: "A loja não está recebendo pedidos agora. Tente mais tarde." }, { status: 503 });
 
-  const { data, error } = await admin.rpc("loja_pedido_publico", { p_slug: slug, p_cliente: cliente, p_itens: itens });
+  // O frete é decidido pelo CEP consultado aqui no servidor, nunca por valores enviados pelo navegador.
+  const end = await consultarCep(cliente.cep);
+  if (!end) return NextResponse.json({ error: "Não encontramos este CEP. Confira os números." }, { status: 400 });
+  const dados = { ...cliente, uf: end.uf, cidade: end.cidade, bairro: end.bairro, lat: end.lat, lng: end.lng };
+  const { data, error } = await admin.rpc("loja_pedido_publico", { p_slug: slug, p_cliente: dados, p_itens: itens });
   if (error) {
     const m = error.message ?? "";
     if (m.includes("loja_indisponivel")) return NextResponse.json({ error: "Esta loja não está disponível." }, { status: 404 });
