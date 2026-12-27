@@ -616,3 +616,23 @@ a.quota { text-decoration:none; color:inherit; } .ok { color:var(--ok); }
 .lrow2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .okmsg { color:var(--ok); font-size:14px; }
 .lbad { color:var(--bad); font-weight:600; }
+
+/* menu lateral em grupos (Gerador de Sites, Loja e fábrica) */
+.menu { gap:10px; min-height:0; overflow-y:auto; }
+.navgroup { display:flex; flex-direction:column; gap:4px; padding-bottom:10px; border-bottom:1px solid var(--line); }
+.navgroup:last-child { border-bottom:0; }
+.navgrouphead { display:flex; align-items:center; gap:10px; width:100%; padding:8px 12px; border-radius:10px; text-align:left; background:transparent; color:var(--fg); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; }
+.navgrouphead:hover { background:var(--card); filter:none; }
+.navgrouphead .ico { width:20px; text-align:center; font-size:15px; }
+.navgrouphead .chev { margin-left:auto; color:var(--mut); }
+.navgroup.atual .navgrouphead { color:var(--acc2); }
+.navgroupbody { display:flex; flex-direction:column; gap:4px; }
+.navgroupbody.fechado { display:none; }
+.navgroupbody .navlink { padding-left:20px; }
+@media (max-width:760px){
+  /* no celular, a barra inferior mostra todos os itens, sem cabeçalhos de grupo */
+  .menu { overflow-y:visible; gap:0; }
+  .navgroup, .navgroupbody, .navgroupbody.fechado { display:contents; }
+  .navgrouphead { display:none; }
+  .navgroupbody .navlink { padding-left:4px; }
+}
