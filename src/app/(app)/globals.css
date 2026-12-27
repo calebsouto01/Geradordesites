@@ -640,3 +640,5 @@ a.quota { text-decoration:none; color:inherit; } .ok { color:var(--ok); }
 .alfinete { background: none; border: 0; }
 .alfinete-corpo { display: block; width: 28px; height: 28px; background: #dc2626; border: 3px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 2px 6px rgba(0,0,0,.45); position: relative; top: 2px; }
 .alfinete-corpo::after { content: ""; position: absolute; width: 8px; height: 8px; background: #fff; border-radius: 50%; top: 7px; left: 7px; }
+.icone { font-size: 18px; line-height: 1; padding: 8px 12px; min-width: 44px; }
+.icone.ativo { outline: 2px solid var(--accent, #4f46e5); }

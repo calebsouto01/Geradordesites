@@ -7,9 +7,9 @@ import { brl, deCentavos, mensagemErro, paraCentavos, pode } from "@/lib/loja/ty
 const Mapa = dynamic(() => import("@/components/MapaOrigem"), { ssr: false, loading: () => <p className="mut">Carregando mapa…</p> });
 
 type Regra = { id: number; nome: string; tipo: "estado" | "cidade" | "bairro" | "distancia"; uf: string | null; cidade: string | null; bairro: string | null; distancia_max_km: number | null; frete_centavos: number; frete_gratis_acima_centavos: number | null; desconto_percent: number; prazo_dias: number | null; ativo: boolean };
-const TIPOS = { estado: "Estado", cidade: "Cidade", bairro: "Bairro", distancia: "Distância da fábrica" } as const;
+const TIPOS_UI = { distancia: "Raio a partir do alfinete", area: "Área predefinida (estado, cidade ou bairro)" } as const;
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
-const vazio = { id: 0, nome: "", tipo: "cidade" as Regra["tipo"], uf: "SP", cidade: "", bairro: "", km: "", frete: "", gratis: "", desconto: "", prazo: "", ativo: true };
+const vazio = { id: 0, nome: "", tipo: "area" as "area" | "distancia", uf: "SP", cidade: "", bairro: "", km: "", frete: "", gratis: "", desconto: "", prazo: "", ativo: true };
 type Form = typeof vazio;
 
 const descreve = (r: Regra) => r.tipo === "estado" ? r.uf : r.tipo === "cidade" ? `${r.cidade}/${r.uf}` : r.tipo === "bairro" ? `${r.bairro}, ${r.cidade}/${r.uf}` : `até ${r.distancia_max_km} km`;
@@ -26,6 +26,8 @@ export default function Frete() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busca, setBusca] = useState("");
   const [busy, setBusy] = useState(false);
+  const [painel, setPainel] = useState<"endereco" | "manual" | null>(null);
+  const [manual, setManual] = useState({ lat: "", lng: "" });
   const [pino, setPino] = useState<{ lat: number; lng: number } | null>(null);
   const [sim, setSim] = useState({ cep: "", qtd: "1" });
   const [simRes, setSimRes] = useState("");
@@ -49,6 +51,15 @@ export default function Frete() {
     if (!pino) return;
     await salvarOrigem(pino.lat, pino.lng, busca.trim() || "Local marcado no mapa");
     setPino(null);
+  }
+
+  function inserirManual(e: React.FormEvent) {
+    e.preventDefault();
+    const lat = Number(manual.lat.trim().replace(",", ".")), lng = Number(manual.lng.trim().replace(",", "."));
+    if (!manual.lat.trim() || !manual.lng.trim() || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
+      return setMsg({ ok: false, text: "Coordenadas inválidas. A latitude vai de -90 a 90 e a longitude de -180 a 180." });
+    setPino({ lat, lng });
+    setMsg({ ok: true, text: "Alfinete colocado. Arraste-o para ajustar e confirme." });
   }
 
   function minhaLocalizacao() {
@@ -75,7 +86,7 @@ export default function Frete() {
   }
 
   function editar(r: Regra) {
-    setForm({ id: r.id, nome: r.nome, tipo: r.tipo, uf: r.uf ?? "SP", cidade: r.cidade ?? "", bairro: r.bairro ?? "", km: r.distancia_max_km?.toString() ?? "", frete: deCentavos(r.frete_centavos), gratis: deCentavos(r.frete_gratis_acima_centavos), desconto: r.desconto_percent ? String(r.desconto_percent) : "", prazo: r.prazo_dias?.toString() ?? "", ativo: r.ativo });
+    setForm({ id: r.id, nome: r.nome, tipo: r.tipo === "distancia" ? "distancia" as const : "area" as const, uf: r.uf ?? "SP", cidade: r.cidade ?? "", bairro: r.bairro ?? "", km: r.distancia_max_km?.toString() ?? "", frete: deCentavos(r.frete_centavos), gratis: deCentavos(r.frete_gratis_acima_centavos), desconto: r.desconto_percent ? String(r.desconto_percent) : "", prazo: r.prazo_dias?.toString() ?? "", ativo: r.ativo });
     setEditando(true); setMsg(null);
   }
 
@@ -89,9 +100,9 @@ export default function Frete() {
     if (frete === null || (form.gratis.trim() && gratis === null)) return setMsg({ ok: false, text: "Confira os valores de frete." });
     if (!Number.isFinite(desc) || desc < 0 || desc > 100) return setMsg({ ok: false, text: "O desconto deve ficar entre 0 e 100%." });
     if (form.tipo === "distancia" && (!km || km <= 0)) return setMsg({ ok: false, text: "Informe a distância máxima em quilômetros." });
-    if ((form.tipo === "cidade" || form.tipo === "bairro") && !form.cidade.trim()) return setMsg({ ok: false, text: "Informe a cidade." });
-    if (form.tipo === "bairro" && !form.bairro.trim()) return setMsg({ ok: false, text: "Informe o bairro." });
-    const t = form.tipo;
+    if (form.tipo === "area" && form.bairro.trim() && !form.cidade.trim()) return setMsg({ ok: false, text: "Para limitar por bairro, informe também a cidade." });
+    // Área predefinida: só o estado = estado inteiro; com cidade = cidade; com cidade e bairro = bairro.
+    const t: Regra["tipo"] = form.tipo === "distancia" ? "distancia" : form.bairro.trim() ? "bairro" : form.cidade.trim() ? "cidade" : "estado";
     const row = {
       nome: form.nome.trim(), tipo: t, uf: t === "distancia" ? null : form.uf, cidade: t === "cidade" || t === "bairro" ? form.cidade.trim() : null, bairro: t === "bairro" ? form.bairro.trim() : null,
       distancia_max_km: t === "distancia" ? km : null, frete_centavos: frete, frete_gratis_acima_centavos: gratis, desconto_percent: desc, prazo_dias: form.prazo.trim() ? Number(form.prazo) : null, ativo: form.ativo,
@@ -139,11 +150,27 @@ export default function Frete() {
         <h2 style={{ marginTop: 0 }}>1. Onde fica a fábrica</h2>
         <p className="mut">Clique no mapa para colocar o alfinete (ou busque pelo endereço), arraste-o até o ponto exato e confirme. Os círculos verdes mostram as regras por distância.</p>
         {admin && temLoja && (
-          <form onSubmit={buscarEndereco} className="actions" style={{ marginBottom: 10 }}>
-            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: Rua Exemplo, 100, Campinas SP" style={{ flex: 1, minWidth: 220 }} />
-            <button type="submit" className="ghost">Buscar no mapa</button>
-            <button type="button" className="ghost" onClick={minhaLocalizacao}>Usar minha localização</button>
-          </form>
+          <>
+            <div className="actions" style={{ marginBottom: 10 }} role="toolbar" aria-label="Formas de marcar o local da fábrica">
+              <button type="button" className={`ghost icone${painel === "endereco" ? " ativo" : ""}`} title="Buscar por endereço" aria-label="Buscar por endereço" onClick={() => setPainel(painel === "endereco" ? null : "endereco")}>🔎</button>
+              <button type="button" className="ghost icone" title="Usar minha localização" aria-label="Usar minha localização" onClick={minhaLocalizacao}>📍</button>
+              <button type="button" className={`ghost icone${painel === "manual" ? " ativo" : ""}`} title="Inserir manualmente (latitude e longitude)" aria-label="Inserir manualmente" onClick={() => setPainel(painel === "manual" ? null : "manual")}>✏️</button>
+              <span className="mut">Ou clique direto no mapa.</span>
+            </div>
+            {painel === "endereco" && (
+              <form onSubmit={buscarEndereco} className="actions" style={{ marginBottom: 10 }}>
+                <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: Rua Exemplo, 100, Campinas SP" style={{ flex: 1, minWidth: 220 }} aria-label="Endereço" />
+                <button type="submit" className="ghost">Buscar</button>
+              </form>
+            )}
+            {painel === "manual" && (
+              <form onSubmit={inserirManual} className="actions" style={{ marginBottom: 10 }}>
+                <input value={manual.lat} onChange={(e) => setManual({ ...manual, lat: e.target.value })} placeholder="Latitude (ex.: -22,9056)" inputMode="decimal" aria-label="Latitude" />
+                <input value={manual.lng} onChange={(e) => setManual({ ...manual, lng: e.target.value })} placeholder="Longitude (ex.: -47,0608)" inputMode="decimal" aria-label="Longitude" />
+                <button type="submit" className="ghost">Colocar alfinete</button>
+              </form>
+            )}
+          </>
         )}
         <Mapa origem={origem} raios={raios} pontos={pontos} pino={pino} onPino={(lat, lng) => { if (admin && temLoja) { setPino({ lat, lng }); setMsg(null); } }} />
         {pino && (
@@ -166,7 +193,7 @@ export default function Frete() {
               {regras.map((r) => (
                 <tr key={r.id} style={r.ativo ? undefined : { opacity: 0.5 }}>
                   <td data-l="Regra">{r.nome}{!r.ativo && <span className="mut"> (desligada)</span>}</td>
-                  <td data-l="Local">{TIPOS[r.tipo]}: {descreve(r)}</td>
+                  <td data-l="Local">{r.tipo === "distancia" ? "Raio" : "Área"}: {descreve(r)}</td>
                   <td data-l="Frete">{brl(r.frete_centavos)}</td>
                   <td data-l="Grátis">{r.frete_gratis_acima_centavos != null ? brl(r.frete_gratis_acima_centavos) : "—"}</td>
                   <td data-l="Desconto">{r.desconto_percent ? `${r.desconto_percent}%` : "—"}</td>
@@ -184,13 +211,13 @@ export default function Frete() {
         <form className="panel fgrid" onSubmit={salvar} style={{ marginBottom: 16 }}>
           <h2 className="wide" style={{ margin: 0 }}>{editando ? "Editar regra" : "Nova regra"}</h2>
           <label className="f">Nome da regra<input value={form.nome} maxLength={120} onChange={(e) => set("nome", e.target.value)} placeholder="Ex.: Grande Campinas" required /></label>
-          <label className="f">Vale para
-            <select value={form.tipo} onChange={(e) => set("tipo", e.target.value as Regra["tipo"])}>{Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          <label className="f">Tipo de regra
+            <select value={form.tipo} onChange={(e) => set("tipo", e.target.value as Form["tipo"])}>{Object.entries(TIPOS_UI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           </label>
-          {form.tipo !== "distancia" && <label className="f">Estado<select value={form.uf} onChange={(e) => set("uf", e.target.value)}>{UFS.map((u) => <option key={u}>{u}</option>)}</select></label>}
-          {(form.tipo === "cidade" || form.tipo === "bairro") && <label className="f">Cidade<input value={form.cidade} maxLength={80} onChange={(e) => set("cidade", e.target.value)} /></label>}
-          {form.tipo === "bairro" && <label className="f">Bairro<input value={form.bairro} maxLength={80} onChange={(e) => set("bairro", e.target.value)} /></label>}
-          {form.tipo === "distancia" && <label className="f">Até quantos km da fábrica<input value={form.km} inputMode="decimal" onChange={(e) => set("km", e.target.value)} placeholder="Ex.: 50" /></label>}
+          {form.tipo === "area" && <label className="f">Estado<select value={form.uf} onChange={(e) => set("uf", e.target.value)}>{UFS.map((u) => <option key={u}>{u}</option>)}</select></label>}
+          {form.tipo === "area" && <label className="f">Cidade (deixe vazio para o estado inteiro)<input value={form.cidade} maxLength={80} onChange={(e) => set("cidade", e.target.value)} /></label>}
+          {form.tipo === "area" && <label className="f">Bairro (deixe vazio para a cidade inteira)<input value={form.bairro} maxLength={80} disabled={!form.cidade.trim()} onChange={(e) => set("bairro", e.target.value)} /></label>}
+          {form.tipo === "distancia" && <label className="f">Raio em km a partir do alfinete<input value={form.km} inputMode="decimal" onChange={(e) => set("km", e.target.value)} placeholder="Ex.: 50" /></label>}
           <label className="f">Frete (R$)<input value={form.frete} inputMode="decimal" onChange={(e) => set("frete", e.target.value)} placeholder="0,00 = frete grátis" /></label>
           <label className="f">Frete grátis em compras a partir de (R$), opcional<input value={form.gratis} inputMode="decimal" onChange={(e) => set("gratis", e.target.value)} /></label>
           <label className="f">Desconto promocional (%), opcional<input value={form.desconto} inputMode="decimal" onChange={(e) => set("desconto", e.target.value)} placeholder="Ex.: 5" /></label>
