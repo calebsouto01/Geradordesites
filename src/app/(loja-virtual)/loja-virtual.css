@@ -134,3 +134,52 @@ body { margin:0; }
 .lv a.lv-btn, .lv a.lv-carrinhobtn { color:#fff; }
 .lv a.lv-btn.lv-sec { color:var(--lv-fg); }
 .lv .lv-sitehero a.lv-btn.lv-sec { color:#fff; }
+
+/* Seções editáveis do site */
+.lv-site { scroll-behavior:smooth; }
+.lv-site section[id] { scroll-margin-top:72px; }
+.lv-site .lv-btn { background:var(--lv-acc); }
+.lv-site .lv-btn:hover { background:var(--lv-acc2); }
+.lv-site .lv-btn.lv-sec { background:transparent; }
+.lv-site .lv-link { color:var(--lv-acc); }
+.lv-sitehero { background-color:#1e1b4b; background-image:linear-gradient(135deg,color-mix(in srgb,var(--lv-acc) 40%,#0b0d1a),var(--lv-acc)); background-size:cover; background-position:center; }
+.lv-sitehero .lv-wrap { padding-top:12px; padding-bottom:12px; }
+.lv-etq { margin:0 0 6px; font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--lv-acc); }
+.lv-etq-claro { color:#c7d2fe; }
+.lv-cab { margin-bottom:18px; }
+.lv-cab .lv-sobre { margin-top:8px; }
+.lv-numeros { list-style:none; display:flex; flex-wrap:wrap; gap:14px 34px; padding:0; margin:28px 0 0; }
+.lv-numeros li { display:flex; flex-direction:column; }
+.lv-numeros b { font-size:30px; line-height:1.1; }
+.lv-numeros span { font-size:14px; color:#c7d2fe; }
+.lv-numeros-claro span { color:var(--lv-mut); }
+.lv-numeros-claro b { color:var(--lv-acc); }
+.lv-passos { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:16px; }
+.lv-passos li { background:var(--lv-card); border:1px solid var(--lv-line); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:8px; position:relative; }
+.lv-passos .lv-foto { border-radius:10px; overflow:hidden; }
+.lv-passos h3, .lv-cartoes h3, .lv-tempo h3 { margin:0; font-size:18px; }
+.lv-passos p, .lv-tempo p { margin:0; color:var(--lv-mut); }
+.lv-n { width:30px; height:30px; border-radius:50%; background:var(--lv-acc); color:#fff; display:grid; place-items:center; font-weight:700; }
+.lv-tags { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:6px; }
+.lv-tags li { font-size:12px; font-weight:600; background:#eef0ff; color:var(--lv-acc); border-radius:99px; padding:3px 10px; }
+.lv-cartoes { grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); }
+.lv-galeria { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; }
+.lv-galeria figure { margin:0; background:var(--lv-card); border:1px solid var(--lv-line); border-radius:14px; overflow:hidden; }
+.lv-galeria figcaption { padding:10px 14px; font-weight:600; }
+.lv-hist { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:30px; align-items:start; }
+.lv-tempo { list-style:none; margin:0; padding:0 0 0 18px; border-left:3px solid var(--lv-line); display:flex; flex-direction:column; gap:20px; }
+.lv-tempo li { position:relative; }
+.lv-tempo li::before { content:""; position:absolute; left:-27px; top:6px; width:12px; height:12px; border-radius:50%; background:var(--lv-acc); }
+.lv-hist .lv-numeros { flex-direction:column; margin:0; }
+.lv-duascol { display:grid; grid-template-columns:1fr 1fr; gap:30px; align-items:center; }
+.lv-duascol.lv-topo-alto { align-items:start; }
+.lv-imglado { width:100%; border-radius:16px; max-height:420px; object-fit:cover; }
+.lv-orc { background:var(--lv-card); border:1px solid var(--lv-line); border-radius:16px; padding:18px; display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.lv-orc .lv-orc-larga, .lv-orc .lv-btn, .lv-orc p, .lv-orc .lv-erro { grid-column:1 / -1; }
+.lv-orc textarea { padding:11px 12px; border:1px solid var(--lv-line); border-radius:10px; font:inherit; color:var(--lv-fg); background:#fff; width:100%; resize:vertical; }
+.lv-chamada { background:var(--lv-acc); color:#fff; text-align:center; padding:44px 0; margin-top:36px; }
+.lv-chamada h2 { font-size:28px; }
+.lv-chamada p { margin:8px 0 18px; color:#ffffffd9; }
+.lv-chamada .lv-btn { background:#fff !important; color:var(--lv-acc) !important; }
+.lv-chamada .lv-btn.lv-sec { background:transparent !important; color:#fff !important; border-color:#ffffff88; }
+@media (max-width:760px){ .lv-duascol, .lv-hist { grid-template-columns:1fr; } .lv-orc { grid-template-columns:1fr; } }

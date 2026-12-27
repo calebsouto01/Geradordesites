@@ -45,5 +45,6 @@ export function salvarPedido(slug: string, p: { token: string; numero: number })
 export type SiteEmpresa = {
   nome: string; descricao: string | null; whatsapp: string | null; loja_ativa: boolean;
   titulo: string | null; sobre: string | null; diferenciais: string | null; endereco: string | null; horario: string | null; email: string | null; instagram: string | null;
+  blocos: unknown; cor: string | null;
   destaques: { id: number; nome: string; foto_url: string | null; preco_centavos: number; sob_encomenda: boolean }[];
 };
