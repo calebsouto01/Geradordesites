@@ -16,7 +16,7 @@ export const ETAPAS = ["recebido", "pago", "preparacao", "enviado", "entregue"] 
 export type Papel = "admin" | "vendas" | "expedicao" | "financeiro";
 
 export type Produto = {
-  id: number; sku: string | null; nome: string; descricao: string | null; foto_url: string | null; preco_centavos: number; preco_cnpj_centavos: number | null;
+  id: number; sku: string | null; nome: string; descricao: string | null; foto_url: string | null; preco_centavos: number; preco_cnpj_centavos: number | null; peso_g: number | null;
   estoque: number; estoque_minimo: number; sob_encomenda: boolean; ativo: boolean;
 };
 
@@ -87,3 +87,13 @@ export function mensagemErro(msg: string | undefined): string {
   if (m.includes("duplicate key") && m.includes("sku")) return "Já existe um produto com este código (SKU).";
   return "Não foi possível concluir. Tente de novo.";
 }
+
+// Peso: o cadastro guarda gramas; a tela usa quilos (ex.: 1,5).
+export function paraGramas(v: string): number | null {
+  const t = v.trim().replace(/\s|kg/gi, "");
+  if (!t) return null;
+  const n = /,/.test(t) ? Number(t.replace(/\./g, "").replace(",", ".")) : Number(t);
+  return Number.isFinite(n) && n >= 0 && n <= 100_000 ? Math.round(n * 1000) : null;
+}
+export const deGramas = (g: number | null) => (g === null ? "" : String(g / 1000).replace(".", ","));
+export const pesoTexto = (g: number | null) => (g === null ? "—" : g >= 1000 ? `${String(g / 1000).replace(".", ",")} kg` : `${g} g`);
