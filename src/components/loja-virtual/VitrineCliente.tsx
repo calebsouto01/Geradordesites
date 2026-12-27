@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { brl } from "@/lib/loja/types";
-import { freteDe, type ProdutoVitrine, type Vitrine } from "@/lib/loja/publico";
+import type { ProdutoVitrine, Vitrine } from "@/lib/loja/publico";
 
 type Carrinho = Record<number, number>;
 const vazio = { nome: "", email: "", telefone: "", documento: "", cep: "", endereco: "", cidade: "", uf: "" };
@@ -38,9 +38,31 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
   const linhas = Object.entries(carrinho).map(([id, q]) => ({ p: porId.get(Number(id))!, q })).filter((l) => l.p);
   const itensTotal = linhas.reduce((s, l) => s + l.q, 0);
   const subtotal = linhas.reduce((s, l) => s + l.p.preco_centavos * l.q, 0);
-  const frete = linhas.length ? freteDe(vitrine, subtotal) : 0;
-  const total = subtotal + frete;
-  const faltaGratis = vitrine.frete_gratis_acima_centavos !== null && frete > 0 ? vitrine.frete_gratis_acima_centavos - subtotal : 0;
+  // Frete e promoção vêm da cotação por CEP (feita no servidor); sem CEP ainda, só o valor dos produtos.
+  const [cot, setCot] = useState<{ frete_centavos: number; desconto_centavos: number; prazo_dias: number | null; regra: string; subtotal_centavos: number } | null>(null);
+  const [cotando, setCotando] = useState(false);
+  const [cotErro, setCotErro] = useState("");
+  const chaveCarrinho = JSON.stringify(linhas.map((l) => [l.p.id, l.q]));
+  const cepLimpo = cliente.cep.replace(/\D/g, "");
+  useEffect(() => {
+    setCot(null); setCotErro("");
+    if (cepLimpo.length !== 8 || !linhas.length) return;
+    let vivo = true; setCotando(true);
+    const t = setTimeout(async () => {
+      const res = await fetch("/api/loja/frete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, cep: cepLimpo, itens: linhas.map((l) => ({ produto_id: l.p.id, quantidade: l.q })) }) }).catch(() => null);
+      const j = res ? await res.json().catch(() => ({})) : {};
+      if (!vivo) return;
+      setCotando(false);
+      if (!res || !res.ok || !j.cotacao) return setCotErro(j.error ?? "Não foi possível calcular o frete. Tente de novo.");
+      setCot(j.cotacao);
+      setCliente((c) => ({ ...c, cidade: j.endereco.cidade || c.cidade, uf: j.endereco.uf || c.uf, endereco: c.endereco || [j.endereco.logradouro, j.endereco.bairro].filter(Boolean).join(", ") }));
+    }, 400);
+    return () => { vivo = false; clearTimeout(t); setCotando(false); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cepLimpo, chaveCarrinho, slug]);
+  const frete = cot?.frete_centavos ?? 0;
+  const desconto = cot?.desconto_centavos ?? 0;
+  const total = subtotal + frete - desconto;
 
   const escolhido = (p: ProdutoVitrine) => qtd[p.id] ?? 1;
   function adicionar(p: ProdutoVitrine) {
@@ -81,7 +103,6 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
         <section className="lv-hero">
           <h1>{vitrine.nome}</h1>
           {vitrine.descricao && <p>{vitrine.descricao}</p>}
-          {vitrine.frete_gratis_acima_centavos !== null && <p className="lv-selo">Frete grátis em compras a partir de {brl(vitrine.frete_gratis_acima_centavos)}</p>}
         </section>
 
         {!vitrine.produtos.length && <p className="lv-vazio">Nenhum produto disponível no momento.</p>}
@@ -146,9 +167,8 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
                 {linhas.length > 0 && (
                   <div className="lv-resumo">
                     <p><span>Produtos</span><span>{brl(subtotal)}</span></p>
-                    <p><span>Frete</span><span>{frete ? brl(frete) : "Grátis"}</span></p>
-                    {faltaGratis > 0 && <p className="lv-mut">Faltam {brl(faltaGratis)} para o frete grátis.</p>}
-                    <p className="lv-total"><span>Total</span><span>{brl(total)}</span></p>
+                    <p className="lv-mut">O frete é calculado pelo seu CEP na próxima etapa.</p>
+                    <p className="lv-total"><span>Subtotal</span><span>{brl(subtotal)}</span></p>
                     <button type="button" className="lv-btn lv-grande" onClick={() => setEtapa("dados")}>Continuar</button>
                   </div>
                 )}
@@ -173,10 +193,16 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
                 </div>
                 <input className="lv-isca" tabIndex={-1} autoComplete="off" aria-hidden="true" value={robo} onChange={(e) => setRobo(e.target.value)} />
                 <div className="lv-resumo">
-                  <p className="lv-total"><span>Total ({itensTotal} {itensTotal === 1 ? "item" : "itens"})</span><span>{brl(total)}</span></p>
+                  <p><span>Produtos</span><span>{brl(subtotal)}</span></p>
+                  {cotando && <p className="lv-mut">Calculando o frete…</p>}
+                  {cotErro && <p className="lv-erro" role="alert">{cotErro}</p>}
+                  {cot && <p><span>Frete{cot.prazo_dias ? ` (prazo ${cot.prazo_dias} dias)` : ""}</span><span>{frete ? brl(frete) : "Grátis"}</span></p>}
+                  {cot && desconto > 0 && <p className="lv-ok"><span>Desconto da sua região</span><span>− {brl(desconto)}</span></p>}
+                  {!cot && !cotando && !cotErro && <p className="lv-mut">Informe o CEP para calcular o frete.</p>}
+                  <p className="lv-total"><span>Total ({itensTotal} {itensTotal === 1 ? "item" : "itens"})</span><span>{cot ? brl(total) : "—"}</span></p>
                   <p className="lv-mut">Você recebe as instruções de pagamento logo após enviar o pedido.</p>
                   {erro && <p className="lv-erro" role="alert">{erro}</p>}
-                  <button type="submit" className="lv-btn lv-grande" disabled={busy}>{busy ? "Enviando…" : "Enviar pedido"}</button>
+                  <button type="submit" className="lv-btn lv-grande" disabled={busy || cotando || !cot}>{busy ? "Enviando…" : "Enviar pedido"}</button>
                   <button type="button" className="lv-btn lv-sec" onClick={() => setEtapa("carrinho")}>Voltar ao carrinho</button>
                 </div>
               </form>

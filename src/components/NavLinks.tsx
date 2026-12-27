@@ -31,6 +31,7 @@ const GRUPOS: readonly Grupo[] = [
       ["/loja/pedidos", "Pedidos", "▥", "Pedidos"],
       ["/loja/produtos", "Produtos e estoque", "▧", "Produtos"],
       ["/loja/vitrine", "Vitrine (loja própria)", "◫", "Vitrine"],
+      ["/loja/frete", "Frete e mapa", "◎", "Frete"],
       ["/loja/equipe", "Equipe", "☺", "Equipe"],
     ],
   },
