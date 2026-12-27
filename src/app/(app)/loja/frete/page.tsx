@@ -1,18 +1,18 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLoja } from "@/lib/loja/useLoja";
 import { brl, deCentavos, mensagemErro, paraCentavos, pode } from "@/lib/loja/types";
 
 const Mapa = dynamic(() => import("@/components/MapaOrigem"), { ssr: false, loading: () => <p className="mut">Carregando mapa…</p> });
 
-type Regra = { id: number; nome: string; tipo: "estado" | "cidade" | "bairro" | "distancia"; uf: string | null; cidade: string | null; bairro: string | null; distancia_max_km: number | null; frete_centavos: number; frete_gratis_acima_centavos: number | null; desconto_percent: number; prazo_dias: number | null; ativo: boolean };
+type Regra = { id: number; nome: string; tipo: "estado" | "cidade" | "bairro" | "distancia"; uf: string | null; cidade: string | null; bairro: string | null; distancia_max_km: number | null; centro_lat: number | null; centro_lng: number | null; frete_centavos: number; frete_gratis_acima_centavos: number | null; desconto_percent: number; prazo_dias: number | null; ativo: boolean };
 const TIPOS_UI = { distancia: "Raio a partir do alfinete", area: "Área predefinida (estado, cidade ou bairro)" } as const;
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
-const vazio = { id: 0, nome: "", tipo: "area" as "area" | "distancia", uf: "SP", cidade: "", bairro: "", km: "", frete: "", gratis: "", desconto: "", prazo: "", ativo: true };
+const vazio = { id: 0, nome: "", tipo: "area" as "area" | "distancia", uf: "SP", cidade: "", bairro: "", km: "50", centro: "fabrica" as "fabrica" | "proprio", cLat: "", cLng: "", frete: "", gratis: "", desconto: "", prazo: "", ativo: true };
 type Form = typeof vazio;
 
-const descreve = (r: Regra) => r.tipo === "estado" ? r.uf : r.tipo === "cidade" ? `${r.cidade}/${r.uf}` : r.tipo === "bairro" ? `${r.bairro}, ${r.cidade}/${r.uf}` : `até ${r.distancia_max_km} km`;
+const descreve = (r: Regra) => r.tipo === "estado" ? r.uf : r.tipo === "cidade" ? `${r.cidade}/${r.uf}` : r.tipo === "bairro" ? `${r.bairro}, ${r.cidade}/${r.uf}` : `até ${r.distancia_max_km} km ${r.centro_lat != null ? "do alfinete da regra" : "da fábrica"}`;
 
 export default function Frete() {
   const { supabase, donoId, papel, pronto, erro } = useLoja();
@@ -28,13 +28,15 @@ export default function Frete() {
   const [busy, setBusy] = useState(false);
   const [painel, setPainel] = useState<"endereco" | "manual" | null>(null);
   const [manual, setManual] = useState({ lat: "", lng: "" });
+  const [modo, setModo] = useState<"fabrica" | "regra">("fabrica");
+  const mapaRef = useRef<HTMLElement>(null);
   const [pino, setPino] = useState<{ lat: number; lng: number } | null>(null);
   const [sim, setSim] = useState({ cep: "", qtd: "1" });
   const [simRes, setSimRes] = useState("");
 
   const carregar = useCallback(async () => {
     const [r, c] = await Promise.all([
-      supabase.from("loja_frete_regras").select("id, nome, tipo, uf, cidade, bairro, distancia_max_km, frete_centavos, frete_gratis_acima_centavos, desconto_percent, prazo_dias, ativo").order("tipo").order("nome"),
+      supabase.from("loja_frete_regras").select("id, nome, tipo, uf, cidade, bairro, distancia_max_km, centro_lat, centro_lng, frete_centavos, frete_gratis_acima_centavos, desconto_percent, prazo_dias, ativo").order("tipo").order("nome"),
       supabase.from("loja_config").select("slug, origem_lat, origem_lng, origem_rotulo").maybeSingle(),
     ]);
     if (r.error || c.error) setMsg({ ok: false, text: "Não foi possível carregar os dados. Atualize a página." });
@@ -86,7 +88,7 @@ export default function Frete() {
   }
 
   function editar(r: Regra) {
-    setForm({ id: r.id, nome: r.nome, tipo: r.tipo === "distancia" ? "distancia" as const : "area" as const, uf: r.uf ?? "SP", cidade: r.cidade ?? "", bairro: r.bairro ?? "", km: r.distancia_max_km?.toString() ?? "", frete: deCentavos(r.frete_centavos), gratis: deCentavos(r.frete_gratis_acima_centavos), desconto: r.desconto_percent ? String(r.desconto_percent) : "", prazo: r.prazo_dias?.toString() ?? "", ativo: r.ativo });
+    setForm({ id: r.id, nome: r.nome, tipo: r.tipo === "distancia" ? "distancia" as const : "area" as const, uf: r.uf ?? "SP", cidade: r.cidade ?? "", bairro: r.bairro ?? "", km: r.distancia_max_km?.toString() ?? "50", centro: r.centro_lat != null ? "proprio" as const : "fabrica" as const, cLat: r.centro_lat?.toString() ?? "", cLng: r.centro_lng?.toString() ?? "", frete: deCentavos(r.frete_centavos), gratis: deCentavos(r.frete_gratis_acima_centavos), desconto: r.desconto_percent ? String(r.desconto_percent) : "", prazo: r.prazo_dias?.toString() ?? "", ativo: r.ativo });
     setEditando(true); setMsg(null);
   }
 
@@ -101,17 +103,21 @@ export default function Frete() {
     if (!Number.isFinite(desc) || desc < 0 || desc > 100) return setMsg({ ok: false, text: "O desconto deve ficar entre 0 e 100%." });
     if (form.tipo === "distancia" && (!km || km <= 0)) return setMsg({ ok: false, text: "Informe a distância máxima em quilômetros." });
     if (form.tipo === "area" && form.bairro.trim() && !form.cidade.trim()) return setMsg({ ok: false, text: "Para limitar por bairro, informe também a cidade." });
+    const cLat = Number(form.cLat.replace(",", ".")), cLng = Number(form.cLng.replace(",", "."));
+    const centroOk = form.cLat.trim() !== "" && form.cLng.trim() !== "" && Number.isFinite(cLat) && Number.isFinite(cLng) && Math.abs(cLat) <= 90 && Math.abs(cLng) <= 180;
+    if (form.tipo === "distancia" && form.centro === "proprio" && !centroOk) return setMsg({ ok: false, text: "Marque o alfinete da regra no mapa ou informe latitude e longitude válidas." });
+    if (form.tipo === "distancia" && form.centro === "fabrica" && !origem) return setMsg({ ok: false, text: "Confirme primeiro o local da fábrica no mapa, ou use um alfinete próprio para esta regra." });
     // Área predefinida: só o estado = estado inteiro; com cidade = cidade; com cidade e bairro = bairro.
     const t: Regra["tipo"] = form.tipo === "distancia" ? "distancia" : form.bairro.trim() ? "bairro" : form.cidade.trim() ? "cidade" : "estado";
     const row = {
       nome: form.nome.trim(), tipo: t, uf: t === "distancia" ? null : form.uf, cidade: t === "cidade" || t === "bairro" ? form.cidade.trim() : null, bairro: t === "bairro" ? form.bairro.trim() : null,
-      distancia_max_km: t === "distancia" ? km : null, frete_centavos: frete, frete_gratis_acima_centavos: gratis, desconto_percent: desc, prazo_dias: form.prazo.trim() ? Number(form.prazo) : null, ativo: form.ativo,
+      distancia_max_km: t === "distancia" ? km : null, centro_lat: t === "distancia" && form.centro === "proprio" ? cLat : null, centro_lng: t === "distancia" && form.centro === "proprio" ? cLng : null, frete_centavos: frete, frete_gratis_acima_centavos: gratis, desconto_percent: desc, prazo_dias: form.prazo.trim() ? Number(form.prazo) : null, ativo: form.ativo,
     };
     setBusy(true);
     const { error } = form.id ? await supabase.from("loja_frete_regras").update(row).eq("id", form.id) : await supabase.from("loja_frete_regras").insert({ ...row, dono_id: donoId });
     setBusy(false);
     if (error) return setMsg({ ok: false, text: mensagemErro(error.message) });
-    setForm(vazio); setEditando(false); setMsg({ ok: true, text: "Regra salva." });
+    setForm(vazio); setEditando(false); setModo("fabrica"); setMsg({ ok: true, text: "Regra salva." });
     carregar();
   }
 
@@ -134,8 +140,16 @@ export default function Frete() {
     setSimRes(`${en.bairro ? en.bairro + ", " : ""}${en.cidade}/${en.uf}: regra "${c.regra}". Frete ${c.frete_centavos ? brl(c.frete_centavos) : "grátis"}${c.desconto_centavos ? `, desconto ${brl(c.desconto_centavos)}` : ""}${c.prazo_dias ? `, prazo ${c.prazo_dias} dias` : ""}${c.distancia_km != null ? `, a ${c.distancia_km} km da fábrica` : ""}. Total do teste: ${brl(c.total_centavos)}.`);
   }
 
-  const raios = useMemo(() => regras.filter((r) => r.tipo === "distancia" && r.ativo && r.distancia_max_km).map((r) => ({ km: Number(r.distancia_max_km), nome: r.nome })), [regras]);
-  const pontos = useMemo(() => [], []);
+  const raios = useMemo(() => regras.filter((r) => r.tipo === "distancia" && r.ativo && r.distancia_max_km).map((r) => ({ km: Number(r.distancia_max_km), nome: r.nome, lat: r.centro_lat, lng: r.centro_lng })), [regras]);
+  // Alfinete da regra em edição: vem das coordenadas do formulário.
+  const pinoRegra = useMemo(() => {
+    if (form.tipo !== "distancia" || form.centro !== "proprio") return null;
+    const la = Number(form.cLat.replace(",", ".")), ln = Number(form.cLng.replace(",", "."));
+    return form.cLat.trim() && form.cLng.trim() && Number.isFinite(la) && Number.isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180 ? { lat: la, lng: ln } : null;
+  }, [form.tipo, form.centro, form.cLat, form.cLng]);
+  const kmRegra = form.tipo === "distancia" ? Number(form.km.replace(",", ".")) || null : null;
+  const marcarRegraNoMapa = () => { setForm((f) => ({ ...f, centro: "proprio" })); setModo("regra"); mapaRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); };
+  const passo = (d: number) => set("km", String(Math.max(1, Math.round(((Number(form.km.replace(",", ".")) || 0) + d) * 10) / 10)));
 
   return (
     <>
@@ -146,40 +160,50 @@ export default function Frete() {
       {erro && <p className="err" role="alert">Não foi possível carregar sua loja. Atualize a página.</p>}
       {pronto && !temLoja && <p className="err">Antes, configure a loja na aba <b>Vitrine</b>.</p>}
 
-      <section className="panel" style={{ marginBottom: 16 }}>
+      <section ref={mapaRef} className="panel" style={{ marginBottom: 16 }}>
         <h2 style={{ marginTop: 0 }}>1. Onde fica a fábrica</h2>
-        <p className="mut">Clique no mapa para colocar o alfinete (ou busque pelo endereço), arraste-o até o ponto exato e confirme. Os círculos verdes mostram as regras por distância.</p>
-        {admin && temLoja && (
-          <>
-            <div className="actions" style={{ marginBottom: 10 }} role="toolbar" aria-label="Formas de marcar o local da fábrica">
-              <button type="button" className={`ghost icone${painel === "endereco" ? " ativo" : ""}`} title="Buscar por endereço" aria-label="Buscar por endereço" onClick={() => setPainel(painel === "endereco" ? null : "endereco")}>🔎</button>
-              <button type="button" className="ghost icone" title="Usar minha localização" aria-label="Usar minha localização" onClick={minhaLocalizacao}>📍</button>
-              <button type="button" className={`ghost icone${painel === "manual" ? " ativo" : ""}`} title="Inserir manualmente (latitude e longitude)" aria-label="Inserir manualmente" onClick={() => setPainel(painel === "manual" ? null : "manual")}>✏️</button>
-              <span className="mut">Ou clique direto no mapa.</span>
+        <p className="mut">Use os botões sobre o mapa (🔎 buscar endereço, 📍 minha localização, ✏️ digitar coordenadas) ou clique direto no mapa. Arraste o alfinete até o ponto exato e confirme.</p>
+        <Mapa origem={origem} raios={raios} pino={pino} pinoRegra={pinoRegra} kmRegra={kmRegra} modo={modo}
+          onPino={(lat, lng) => { if (admin && temLoja) { setPino({ lat, lng }); setMsg(null); } }}
+          onPinoRegra={(lat, lng) => { setForm((f) => ({ ...f, centro: "proprio", cLat: lat.toFixed(6), cLng: lng.toFixed(6) })); setModo("fabrica"); }}>
+          {admin && temLoja && modo === "fabrica" && (
+            <>
+              <div className="maptools" role="toolbar" aria-label="Marcar o local da fábrica">
+                <button type="button" className={`maptool${painel === "endereco" ? " ativo" : ""}`} title="Buscar por endereço" aria-label="Buscar por endereço" onClick={() => setPainel(painel === "endereco" ? null : "endereco")}>🔎</button>
+                <button type="button" className="maptool" title="Usar minha localização" aria-label="Usar minha localização" onClick={minhaLocalizacao}>📍</button>
+                <button type="button" className={`maptool${painel === "manual" ? " ativo" : ""}`} title="Inserir manualmente (latitude e longitude)" aria-label="Inserir manualmente" onClick={() => setPainel(painel === "manual" ? null : "manual")}>✏️</button>
+              </div>
+              {painel === "endereco" && (
+                <form onSubmit={buscarEndereco} className="mappanel">
+                  <h3>Buscar por endereço</h3>
+                  <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Rua, número, cidade e estado" aria-label="Endereço" autoFocus />
+                  <button type="submit">Buscar e colocar alfinete</button>
+                </form>
+              )}
+              {painel === "manual" && (
+                <form onSubmit={inserirManual} className="mappanel">
+                  <h3>Inserir coordenadas</h3>
+                  <input value={manual.lat} onChange={(e) => setManual({ ...manual, lat: e.target.value })} placeholder="Latitude (ex.: -22,9056)" inputMode="decimal" aria-label="Latitude" autoFocus />
+                  <input value={manual.lng} onChange={(e) => setManual({ ...manual, lng: e.target.value })} placeholder="Longitude (ex.: -47,0608)" inputMode="decimal" aria-label="Longitude" />
+                  <button type="submit">Colocar alfinete</button>
+                </form>
+              )}
+            </>
+          )}
+          {modo === "regra" && (
+            <div className="mapbanner" role="status">
+              <span>Clique no mapa para marcar o centro do raio desta regra.</span>
+              <button type="button" className="ghost sm" onClick={() => setModo("fabrica")}>Cancelar</button>
             </div>
-            {painel === "endereco" && (
-              <form onSubmit={buscarEndereco} className="actions" style={{ marginBottom: 10 }}>
-                <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ex.: Rua Exemplo, 100, Campinas SP" style={{ flex: 1, minWidth: 220 }} aria-label="Endereço" />
-                <button type="submit" className="ghost">Buscar</button>
-              </form>
-            )}
-            {painel === "manual" && (
-              <form onSubmit={inserirManual} className="actions" style={{ marginBottom: 10 }}>
-                <input value={manual.lat} onChange={(e) => setManual({ ...manual, lat: e.target.value })} placeholder="Latitude (ex.: -22,9056)" inputMode="decimal" aria-label="Latitude" />
-                <input value={manual.lng} onChange={(e) => setManual({ ...manual, lng: e.target.value })} placeholder="Longitude (ex.: -47,0608)" inputMode="decimal" aria-label="Longitude" />
-                <button type="submit" className="ghost">Colocar alfinete</button>
-              </form>
-            )}
-          </>
-        )}
-        <Mapa origem={origem} raios={raios} pontos={pontos} pino={pino} onPino={(lat, lng) => { if (admin && temLoja) { setPino({ lat, lng }); setMsg(null); } }} />
-        {pino && (
-          <div className="actions" style={{ marginTop: 10 }}>
-            <button type="button" onClick={confirmarPino}>Confirmar local da fábrica</button>
-            <button type="button" className="ghost" onClick={() => setPino(null)}>Cancelar</button>
-            <span className="mut">Alfinete em {pino.lat.toFixed(5)}, {pino.lng.toFixed(5)}</span>
-          </div>
-        )}
+          )}
+          {pino && modo === "fabrica" && (
+            <div className="mapbar">
+              <button type="button" onClick={confirmarPino}>Confirmar local da fábrica</button>
+              <button type="button" className="ghost" onClick={() => setPino(null)}>Cancelar</button>
+              <span className="mut">{pino.lat.toFixed(5)}, {pino.lng.toFixed(5)}</span>
+            </div>
+          )}
+        </Mapa>
         <p className="mut" style={{ marginTop: 8 }}>{origem ? `Fábrica marcada${origem.rotulo ? `: ${origem.rotulo}` : ""}.` : "Local da fábrica ainda não confirmado. Sem ele, as regras por distância não funcionam."}</p>
       </section>
 
@@ -217,7 +241,31 @@ export default function Frete() {
           {form.tipo === "area" && <label className="f">Estado<select value={form.uf} onChange={(e) => set("uf", e.target.value)}>{UFS.map((u) => <option key={u}>{u}</option>)}</select></label>}
           {form.tipo === "area" && <label className="f">Cidade (deixe vazio para o estado inteiro)<input value={form.cidade} maxLength={80} onChange={(e) => set("cidade", e.target.value)} /></label>}
           {form.tipo === "area" && <label className="f">Bairro (deixe vazio para a cidade inteira)<input value={form.bairro} maxLength={80} disabled={!form.cidade.trim()} onChange={(e) => set("bairro", e.target.value)} /></label>}
-          {form.tipo === "distancia" && <label className="f">Raio em km a partir do alfinete<input value={form.km} inputMode="decimal" onChange={(e) => set("km", e.target.value)} placeholder="Ex.: 50" /></label>}
+          {form.tipo === "distancia" && (
+            <div className="f wide campo">Raio (km)
+              <span className="stepper">
+                <button type="button" onClick={() => passo(-1)} aria-label="Diminuir 1 km" title="Diminuir 1 km">−</button>
+                <input value={form.km} inputMode="decimal" onChange={(e) => set("km", e.target.value.replace(/[^\d.,]/g, ""))} aria-label="Raio em quilômetros" />
+                <button type="button" onClick={() => passo(1)} aria-label="Aumentar 1 km" title="Aumentar 1 km">+</button>
+              </span>
+            </div>
+          )}
+          {form.tipo === "distancia" && (
+            <div className="f wide campo">Centro do raio
+              <span className="seg" role="group" aria-label="Centro do raio">
+                <button type="button" className={form.centro === "fabrica" ? "on" : ""} onClick={() => { set("centro", "fabrica"); setModo("fabrica"); }}>Local da fábrica</button>
+                <button type="button" className={form.centro === "proprio" ? "on" : ""} onClick={() => set("centro", "proprio")}>Alfinete próprio</button>
+              </span>
+              {form.centro === "proprio" && (
+                <span className="actions" style={{ marginTop: 8 }}>
+                  <button type="button" className="ghost" onClick={marcarRegraNoMapa} title="Clique em um ponto do mapa para colocar o alfinete desta regra">📍 Marcar no mapa</button>
+                  <input value={form.cLat} onChange={(e) => set("cLat", e.target.value)} placeholder="Latitude" inputMode="decimal" aria-label="Latitude do centro" style={{ width: 150 }} />
+                  <input value={form.cLng} onChange={(e) => set("cLng", e.target.value)} placeholder="Longitude" inputMode="decimal" aria-label="Longitude do centro" style={{ width: 150 }} />
+                </span>
+              )}
+              {form.centro === "fabrica" && !origem && <span className="mut">Confirme o local da fábrica no mapa acima, ou use um alfinete próprio.</span>}
+            </div>
+          )}
           <label className="f">Frete (R$)<input value={form.frete} inputMode="decimal" onChange={(e) => set("frete", e.target.value)} placeholder="0,00 = frete grátis" /></label>
           <label className="f">Frete grátis em compras a partir de (R$), opcional<input value={form.gratis} inputMode="decimal" onChange={(e) => set("gratis", e.target.value)} /></label>
           <label className="f">Desconto promocional (%), opcional<input value={form.desconto} inputMode="decimal" onChange={(e) => set("desconto", e.target.value)} placeholder="Ex.: 5" /></label>
@@ -225,7 +273,7 @@ export default function Frete() {
           <label className="f wide"><span><input type="checkbox" checked={form.ativo} onChange={(e) => set("ativo", e.target.checked)} style={{ width: "auto", marginRight: 8 }} />Regra ligada</span></label>
           <div className="wide actions">
             <button type="submit" disabled={busy}>{busy ? "Salvando…" : editando ? "Salvar alterações" : "Adicionar regra"}</button>
-            {editando && <button type="button" className="ghost" onClick={() => { setForm(vazio); setEditando(false); }}>Cancelar</button>}
+            {editando && <button type="button" className="ghost" onClick={() => { setForm(vazio); setEditando(false); setModo("fabrica"); }}>Cancelar</button>}
           </div>
         </form>
       )}
