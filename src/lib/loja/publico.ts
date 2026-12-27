@@ -10,7 +10,7 @@ export type Vitrine = {
 export type PedidoPublico = {
   loja: string; whatsapp: string | null; instrucoes_pagamento: string | null;
   numero: number; status: string; cliente_nome: string; rastreio: string | null;
-  subtotal_centavos: number; frete_centavos: number; total_centavos: number;
+  subtotal_centavos: number; frete_centavos: number; desconto_centavos: number; total_centavos: number; etapas: { status: string; em: string }[];
   endereco: string | null; cidade: string | null; uf: string | null; created_at: string;
   itens: { nome: string; quantidade: number; preco_centavos: number }[];
 };
@@ -24,4 +24,20 @@ export const STATUS_CLIENTE: Record<string, string> = {
   enviado: "Enviado", entregue: "Entregue", cancelado: "Cancelado",
 };
 
+export const ETAPAS_CLIENTE = ["recebido", "pago", "preparacao", "enviado", "entregue"];
+
 export const apenasDigitos = (t: string) => t.replace(/\D/g, "");
+
+// Pedidos feitos neste aparelho (para o cliente achar de novo sem digitar nada).
+export type PedidoSalvo = { token: string; numero: number; em: string };
+const chaveMem = (slug: string) => `lv-pedidos-${slug}`;
+export function lerPedidosSalvos(slug: string): PedidoSalvo[] {
+  try { const l = JSON.parse(localStorage.getItem(chaveMem(slug)) ?? "[]"); return Array.isArray(l) ? l.filter((p) => p && typeof p.token === "string" && Number.isInteger(p.numero)) : []; } catch { return []; }
+}
+export function salvarPedido(slug: string, p: { token: string; numero: number }) {
+  try {
+    const l = lerPedidosSalvos(slug).filter((x) => x.token !== p.token);
+    l.unshift({ token: p.token, numero: p.numero, em: new Date().toISOString() });
+    localStorage.setItem(chaveMem(slug), JSON.stringify(l.slice(0, 20)));
+  } catch { /* sem memória local */ }
+}

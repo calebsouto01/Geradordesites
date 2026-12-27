@@ -44,6 +44,7 @@ export async function POST(request: Request) {
     if (m.includes("produto_indisponivel")) return NextResponse.json({ error: "Algum produto do carrinho não está mais disponível. Atualize a página." }, { status: 409 });
     return NextResponse.json({ error: "Não foi possível registrar o pedido agora. Tente de novo." }, { status: 500 });
   }
-  const token = (data as { token?: string } | null)?.token;
-  return token ? NextResponse.json({ ok: true, token }) : NextResponse.json({ error: "Não foi possível registrar o pedido." }, { status: 500 });
+  const out = data as { token?: string; numero?: number } | null;
+  const token = out?.token;
+  return token ? NextResponse.json({ ok: true, token, numero: out?.numero }) : NextResponse.json({ error: "Não foi possível registrar o pedido." }, { status: 500 });
 }

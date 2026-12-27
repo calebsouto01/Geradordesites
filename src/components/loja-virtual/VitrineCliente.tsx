@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { brl } from "@/lib/loja/types";
-import type { ProdutoVitrine, Vitrine } from "@/lib/loja/publico";
+import Link from "next/link";
+import { salvarPedido, type ProdutoVitrine, type Vitrine } from "@/lib/loja/publico";
 
 type Carrinho = Record<number, number>;
 const vazio = { nome: "", email: "", telefone: "", documento: "", cep: "", endereco: "", cidade: "", uf: "" };
@@ -85,6 +86,7 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
     setBusy(false);
     if (!res || !res.ok || !json.token) return setErro(json.error ?? "Não foi possível enviar o pedido. Verifique a conexão e tente de novo.");
     try { localStorage.removeItem(chave); } catch { /* sem memória local */ }
+    if (json.numero) salvarPedido(slug, { token: json.token, numero: json.numero });
     router.push(`/online/${slug}/pedido/${json.token}`);
   }
 
@@ -94,6 +96,9 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
     <>
       <header className="lv-topo">
         <span className="lv-marca">{vitrine.nome}</span>
+        <nav className="lv-nav">
+          <Link href={`/online/${slug}/consultar`} className="lv-link">Consultar pedido</Link>
+        </nav>
         <button type="button" className="lv-carrinhobtn" onClick={() => { setAberto(true); setEtapa("carrinho"); }} aria-label={`Abrir carrinho, ${itensTotal} itens`}>
           Carrinho <span className="lv-badge">{itensTotal}</span>
         </button>
