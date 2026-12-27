@@ -1,0 +1,189 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { brl } from "@/lib/loja/types";
+import { freteDe, type ProdutoVitrine, type Vitrine } from "@/lib/loja/publico";
+
+type Carrinho = Record<number, number>;
+const vazio = { nome: "", email: "", telefone: "", documento: "", cep: "", endereco: "", cidade: "", uf: "" };
+
+export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrine: Vitrine }) {
+  const router = useRouter();
+  const chave = `lv-carrinho-${slug}`;
+  const [carrinho, setCarrinho] = useState<Carrinho>({});
+  const [pronto, setPronto] = useState(false);
+  const [aberto, setAberto] = useState(false);
+  const [etapa, setEtapa] = useState<"carrinho" | "dados">("carrinho");
+  const [qtd, setQtd] = useState<Record<number, number>>({});
+  const [detalhe, setDetalhe] = useState<ProdutoVitrine | null>(null);
+  const [cliente, setCliente] = useState(vazio);
+  const [robo, setRobo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState("");
+
+  const porId = useMemo(() => new Map(vitrine.produtos.map((p) => [p.id, p])), [vitrine.produtos]);
+
+  // O carrinho fica no aparelho; produtos que saíram da loja ou passaram do estoque são ajustados.
+  useEffect(() => {
+    try {
+      const salvo = JSON.parse(localStorage.getItem(chave) ?? "{}") as Carrinho;
+      const ok: Carrinho = {};
+      for (const [id, q] of Object.entries(salvo)) { const p = porId.get(Number(id)); if (p && Number.isInteger(q) && q > 0) ok[p.id] = Math.min(q, p.maximo); }
+      setCarrinho(ok);
+    } catch { /* sem memória local */ }
+    setPronto(true);
+  }, [chave, porId]);
+  useEffect(() => { if (pronto) try { localStorage.setItem(chave, JSON.stringify(carrinho)); } catch { /* sem memória local */ } }, [carrinho, chave, pronto]);
+
+  const linhas = Object.entries(carrinho).map(([id, q]) => ({ p: porId.get(Number(id))!, q })).filter((l) => l.p);
+  const itensTotal = linhas.reduce((s, l) => s + l.q, 0);
+  const subtotal = linhas.reduce((s, l) => s + l.p.preco_centavos * l.q, 0);
+  const frete = linhas.length ? freteDe(vitrine, subtotal) : 0;
+  const total = subtotal + frete;
+  const faltaGratis = vitrine.frete_gratis_acima_centavos !== null && frete > 0 ? vitrine.frete_gratis_acima_centavos - subtotal : 0;
+
+  const escolhido = (p: ProdutoVitrine) => qtd[p.id] ?? 1;
+  function adicionar(p: ProdutoVitrine) {
+    setCarrinho((c) => ({ ...c, [p.id]: Math.min((c[p.id] ?? 0) + escolhido(p), p.maximo) }));
+    setQtd((q) => ({ ...q, [p.id]: 1 }));
+    setAberto(true); setEtapa("carrinho"); setDetalhe(null);
+  }
+  const mudar = (p: ProdutoVitrine, q: number) => setCarrinho((c) => { const n = { ...c }; if (q <= 0) delete n[p.id]; else n[p.id] = Math.min(q, p.maximo); return n; });
+
+  async function enviar(e: React.FormEvent) {
+    e.preventDefault();
+    setErro("");
+    if (!linhas.length) return setErro("Seu carrinho está vazio.");
+    setBusy(true);
+    const res = await fetch("/api/loja/pedido", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slug, cliente, website: robo, itens: linhas.map((l) => ({ produto_id: l.p.id, quantidade: l.q })) }),
+    }).catch(() => null);
+    const json = res ? await res.json().catch(() => ({})) : {};
+    setBusy(false);
+    if (!res || !res.ok || !json.token) return setErro(json.error ?? "Não foi possível enviar o pedido. Verifique a conexão e tente de novo.");
+    try { localStorage.removeItem(chave); } catch { /* sem memória local */ }
+    router.push(`/online/${slug}/pedido/${json.token}`);
+  }
+
+  const set = (k: keyof typeof vazio) => (e: { target: { value: string } }) => { setCliente((c) => ({ ...c, [k]: k === "uf" ? e.target.value.toUpperCase() : e.target.value })); setErro(""); };
+
+  return (
+    <>
+      <header className="lv-topo">
+        <span className="lv-marca">{vitrine.nome}</span>
+        <button type="button" className="lv-carrinhobtn" onClick={() => { setAberto(true); setEtapa("carrinho"); }} aria-label={`Abrir carrinho, ${itensTotal} itens`}>
+          Carrinho <span className="lv-badge">{itensTotal}</span>
+        </button>
+      </header>
+
+      <main className="lv-wrap">
+        <section className="lv-hero">
+          <h1>{vitrine.nome}</h1>
+          {vitrine.descricao && <p>{vitrine.descricao}</p>}
+          {vitrine.frete_gratis_acima_centavos !== null && <p className="lv-selo">Frete grátis em compras a partir de {brl(vitrine.frete_gratis_acima_centavos)}</p>}
+        </section>
+
+        {!vitrine.produtos.length && <p className="lv-vazio">Nenhum produto disponível no momento.</p>}
+        <div className="lv-grade">
+          {vitrine.produtos.map((p) => (
+            <article key={p.id} className="lv-produto">
+              <button type="button" className="lv-foto" onClick={() => setDetalhe(p)} aria-label={`Ver detalhes de ${p.nome}`}>
+                {p.foto_url ? <img src={p.foto_url} alt={p.nome} loading="lazy" /> : <span className="lv-semfoto" aria-hidden>▤</span>}
+              </button>
+              <div className="lv-info">
+                <h2>{p.nome}</h2>
+                {p.sob_encomenda && <span className="lv-tag">Sob encomenda</span>}
+                <b className="lv-preco">{brl(p.preco_centavos)}</b>
+                <div className="lv-linha">
+                  <input className="lv-qtd" type="number" min={1} max={p.maximo} value={escolhido(p)} onChange={(e) => setQtd({ ...qtd, [p.id]: Math.max(1, Math.min(p.maximo, Number(e.target.value) || 1)) })} aria-label={`Quantidade de ${p.nome}`} />
+                  <button type="button" className="lv-btn" onClick={() => adicionar(p)}>Adicionar</button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </main>
+
+      {detalhe && (
+        <div className="lv-fundo" onClick={() => setDetalhe(null)} role="presentation">
+          <div className="lv-modal" role="dialog" aria-modal="true" aria-label={detalhe.nome} onClick={(e) => e.stopPropagation()}>
+            {detalhe.foto_url && <img src={detalhe.foto_url} alt={detalhe.nome} className="lv-modalfoto" />}
+            <h2>{detalhe.nome}</h2>
+            {detalhe.sob_encomenda && <span className="lv-tag">Sob encomenda: a fábrica confirma o prazo com você</span>}
+            <b className="lv-preco">{brl(detalhe.preco_centavos)}</b>
+            {detalhe.descricao && <p style={{ whiteSpace: "pre-wrap" }}>{detalhe.descricao}</p>}
+            <div className="lv-linha">
+              <input className="lv-qtd" type="number" min={1} max={detalhe.maximo} value={escolhido(detalhe)} onChange={(e) => setQtd({ ...qtd, [detalhe.id]: Math.max(1, Math.min(detalhe.maximo, Number(e.target.value) || 1)) })} aria-label="Quantidade" />
+              <button type="button" className="lv-btn" onClick={() => adicionar(detalhe)}>Adicionar ao carrinho</button>
+              <button type="button" className="lv-btn lv-sec" onClick={() => setDetalhe(null)}>Fechar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {aberto && (
+        <div className="lv-fundo lv-lado" onClick={() => setAberto(false)} role="presentation">
+          <aside className="lv-gaveta" role="dialog" aria-modal="true" aria-label="Carrinho" onClick={(e) => e.stopPropagation()}>
+            <div className="lv-gtopo"><h2>{etapa === "carrinho" ? "Seu carrinho" : "Seus dados e entrega"}</h2><button type="button" className="lv-x" onClick={() => setAberto(false)} aria-label="Fechar carrinho">✕</button></div>
+
+            {etapa === "carrinho" && (
+              <>
+                {!linhas.length && <p className="lv-vazio">Seu carrinho está vazio.</p>}
+                <ul className="lv-itens">
+                  {linhas.map(({ p, q }) => (
+                    <li key={p.id}>
+                      <span className="lv-iname">{p.nome}<small>{brl(p.preco_centavos)} cada</small></span>
+                      <span className="lv-stepper">
+                        <button type="button" onClick={() => mudar(p, q - 1)} aria-label={`Diminuir ${p.nome}`}>−</button>
+                        <b>{q}</b>
+                        <button type="button" onClick={() => mudar(p, q + 1)} disabled={q >= p.maximo} aria-label={`Aumentar ${p.nome}`}>+</button>
+                      </span>
+                      <span className="lv-num">{brl(p.preco_centavos * q)}</span>
+                    </li>
+                  ))}
+                </ul>
+                {linhas.length > 0 && (
+                  <div className="lv-resumo">
+                    <p><span>Produtos</span><span>{brl(subtotal)}</span></p>
+                    <p><span>Frete</span><span>{frete ? brl(frete) : "Grátis"}</span></p>
+                    {faltaGratis > 0 && <p className="lv-mut">Faltam {brl(faltaGratis)} para o frete grátis.</p>}
+                    <p className="lv-total"><span>Total</span><span>{brl(total)}</span></p>
+                    <button type="button" className="lv-btn lv-grande" onClick={() => setEtapa("dados")}>Continuar</button>
+                  </div>
+                )}
+              </>
+            )}
+
+            {etapa === "dados" && (
+              <form onSubmit={enviar} className="lv-form">
+                <label>Nome completo<input value={cliente.nome} onChange={set("nome")} maxLength={160} required autoComplete="name" /></label>
+                <div className="lv-duas">
+                  <label>Telefone / WhatsApp<input value={cliente.telefone} onChange={set("telefone")} maxLength={30} inputMode="tel" autoComplete="tel" /></label>
+                  <label>E-mail<input type="email" value={cliente.email} onChange={set("email")} maxLength={160} autoComplete="email" /></label>
+                </div>
+                <label>CPF ou CNPJ (opcional)<input value={cliente.documento} onChange={set("documento")} maxLength={20} inputMode="numeric" /></label>
+                <div className="lv-duas">
+                  <label>CEP<input value={cliente.cep} onChange={set("cep")} maxLength={9} inputMode="numeric" autoComplete="postal-code" required /></label>
+                  <label>Cidade<input value={cliente.cidade} onChange={set("cidade")} maxLength={80} autoComplete="address-level2" required /></label>
+                </div>
+                <div className="lv-duas lv-uf">
+                  <label>Endereço (rua, número, bairro)<input value={cliente.endereco} onChange={set("endereco")} maxLength={240} autoComplete="street-address" required /></label>
+                  <label>UF<input value={cliente.uf} onChange={set("uf")} maxLength={2} autoComplete="address-level1" required /></label>
+                </div>
+                <input className="lv-isca" tabIndex={-1} autoComplete="off" aria-hidden="true" value={robo} onChange={(e) => setRobo(e.target.value)} />
+                <div className="lv-resumo">
+                  <p className="lv-total"><span>Total ({itensTotal} {itensTotal === 1 ? "item" : "itens"})</span><span>{brl(total)}</span></p>
+                  <p className="lv-mut">Você recebe as instruções de pagamento logo após enviar o pedido.</p>
+                  {erro && <p className="lv-erro" role="alert">{erro}</p>}
+                  <button type="submit" className="lv-btn lv-grande" disabled={busy}>{busy ? "Enviando…" : "Enviar pedido"}</button>
+                  <button type="button" className="lv-btn lv-sec" onClick={() => setEtapa("carrinho")}>Voltar ao carrinho</button>
+                </div>
+              </form>
+            )}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}

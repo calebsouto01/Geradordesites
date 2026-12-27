@@ -16,7 +16,7 @@ export const ETAPAS = ["recebido", "pago", "preparacao", "enviado", "entregue"] 
 export type Papel = "admin" | "vendas" | "expedicao" | "financeiro";
 
 export type Produto = {
-  id: number; sku: string | null; nome: string; descricao: string | null; preco_centavos: number; preco_cnpj_centavos: number | null;
+  id: number; sku: string | null; nome: string; descricao: string | null; foto_url: string | null; preco_centavos: number; preco_cnpj_centavos: number | null;
   estoque: number; estoque_minimo: number; sob_encomenda: boolean; ativo: boolean;
 };
 
