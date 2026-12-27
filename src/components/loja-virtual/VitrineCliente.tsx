@@ -63,7 +63,7 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
     setBusy(false);
     if (!res || !res.ok || !json.token) return setErro(json.error ?? "Não foi possível enviar o pedido. Verifique a conexão e tente de novo.");
     try { localStorage.removeItem(chave); } catch { /* sem memória local */ }
-    router.push(`/loja-virtual/${slug}/pedido/${json.token}`);
+    router.push(`/online/${slug}/pedido/${json.token}`);
   }
 
   const set = (k: keyof typeof vazio) => (e: { target: { value: string } }) => { setCliente((c) => ({ ...c, [k]: k === "uf" ? e.target.value.toUpperCase() : e.target.value })); setErro(""); };

@@ -49,7 +49,7 @@ export default function Vitrine() {
     setMsg({ ok: true, text: form.ativa ? "Vitrine salva e no ar." : "Vitrine salva. Ela ainda está desligada para o público." });
   }
 
-  const link = typeof window !== "undefined" && form.slug ? `${window.location.origin}/loja-virtual/${form.slug}` : "";
+  const link = typeof window !== "undefined" && form.slug ? `${window.location.origin}/online/${form.slug}` : "";
 
   return (
     <>
@@ -76,7 +76,7 @@ export default function Vitrine() {
           {!admin && <p className="mut wide">Só o administrador altera a vitrine.</p>}
           {msg && <p className={`wide ${msg.ok ? "okmsg" : "err"}`} role="status">{msg.text}</p>}
           {link && existe && (
-            <p className="wide">Endereço da loja: <a href={link} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>{link}</a>{!form.ativa && <span className="mut"> (ainda desligada)</span>}</p>
+            <p className="wide">Link para enviar aos clientes: <a href={link} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>{link}</a>{" "}<button type="button" className="ghost sm" onClick={() => navigator.clipboard?.writeText(link).then(() => setMsg({ ok: true, text: "Link copiado. Pode enviar ao cliente." }))}>Copiar link</button>{!form.ativa && <span className="mut"> (ainda desligada)</span>}</p>
           )}
         </form>
       )}

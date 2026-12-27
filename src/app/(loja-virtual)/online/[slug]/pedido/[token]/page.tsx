@@ -21,7 +21,7 @@ export default async function Pedido({ params }: { params: Promise<{ slug: strin
 
   return (
     <main className="lv-wrap lv-estreito">
-      <header className="lv-topo"><Link href={`/loja-virtual/${slug}`} className="lv-marca">{p.loja}</Link></header>
+      <header className="lv-topo"><Link href={`/online/${slug}`} className="lv-marca">{p.loja}</Link></header>
       <section className="lv-card">
         <h1>Pedido #{p.numero}</h1>
         <p className="lv-ok">{p.status === "recebido" ? "Recebemos o seu pedido. Obrigado, " + p.cliente_nome.split(" ")[0] + "!" : STATUS_CLIENTE[p.status] ?? p.status}</p>
@@ -43,7 +43,7 @@ export default async function Pedido({ params }: { params: Promise<{ slug: strin
         {(p.endereco || p.cidade) && <p className="lv-mut">Entrega em: {[p.endereco, [p.cidade, p.uf].filter(Boolean).join("/")].filter(Boolean).join(", ")}</p>}
         <p className="lv-mut">Guarde esta página: o endereço dela é o seu acompanhamento do pedido.</p>
         {zapLink && <a className="lv-btn" href={zapLink} target="_blank" rel="noreferrer">Falar com a fábrica no WhatsApp</a>}
-        <p><Link href={`/loja-virtual/${slug}`} className="lv-link">← Voltar à loja</Link></p>
+        <p><Link href={`/online/${slug}`} className="lv-link">← Voltar à loja</Link></p>
       </section>
     </main>
   );
