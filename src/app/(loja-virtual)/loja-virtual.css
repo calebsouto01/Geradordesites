@@ -77,3 +77,15 @@ body { margin:0; }
   .lv-grade { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .lv-hero h1 { font-size:24px; }
 }
+.lv-nav { margin-left:auto; margin-right:12px; font-size:14px; }
+.lv-linha-tempo { list-style:none; margin:4px 0; padding:0; display:flex; flex-direction:column; gap:0; }
+.lv-linha-tempo li { display:flex; gap:12px; align-items:flex-start; padding:0 0 14px; position:relative; color:var(--lv-mut); }
+.lv-linha-tempo li:not(:last-child)::before { content:""; position:absolute; left:11px; top:24px; bottom:0; width:2px; background:var(--lv-line); }
+.lv-linha-tempo li.feito:not(:last-child)::before { background:var(--lv-ok); }
+.lv-bolinha { flex:0 0 24px; width:24px; height:24px; border-radius:50%; border:2px solid var(--lv-line); background:#fff; display:grid; place-items:center; font-size:13px; color:#fff; }
+.lv-linha-tempo li.feito { color:var(--lv-fg); }
+.lv-linha-tempo li.feito .lv-bolinha { background:var(--lv-ok); border-color:var(--lv-ok); }
+.lv-linha-tempo li.atual .lv-bolinha { box-shadow:0 0 0 4px #15803d33; }
+.lv-linha-tempo li.cancelado .lv-bolinha { background:var(--lv-bad); border-color:var(--lv-bad); }
+.lv-linha-tempo small { display:block; color:var(--lv-mut); font-weight:400; }
+.lv-linha-tempo li > span:last-child { padding-top:2px; }
