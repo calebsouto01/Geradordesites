@@ -38,6 +38,7 @@ export default function Frete() {
   const cacheCidades = useRef<Record<string, string[]>>({});
   const [modo, setModo] = useState<"fabrica" | "regra">("fabrica");
   const mapaRef = useRef<HTMLElement>(null);
+  const [alterando, setAlterando] = useState(false); // trava do local da fábrica: só com o botão ligado algo pode mudar
   const [pino, setPino] = useState<{ lat: number; lng: number } | null>(null);
   const [sim, setSim] = useState({ cep: "", qtd: "1" });
   const [simRes, setSimRes] = useState("");
@@ -73,9 +74,16 @@ export default function Frete() {
   }, [form.tipo, form.uf]);
 
   async function confirmarPino() {
-    if (!pino) return;
+    if (!pino || !alterando) return;
+    if (origem && !window.confirm("ATENÇÃO: isto vai SUBSTITUIR o local atual da fábrica.\n\nTodos os cálculos de frete por km e por raio passarão a partir do novo local.\n\nDeseja realmente trocar o local da fábrica?")) return;
     await salvarOrigem(pino.lat, pino.lng, busca.trim() || "Local marcado no mapa");
-    setPino(null);
+    setPino(null); setPainel(null); setAlterando(false); // volta a travar
+  }
+
+  function alternarTrava() {
+    if (alterando) { setAlterando(false); setPino(null); setPainel(null); setMsg({ ok: true, text: "Local da fábrica travado." }); return; }
+    setAlterando(true);
+    setMsg({ ok: true, text: origem ? "Alteração do local da fábrica liberada. Nada muda até você confirmar." : "Marque o local da fábrica no mapa e confirme." });
   }
 
   function inserirManual(e: React.FormEvent) {
@@ -83,11 +91,13 @@ export default function Frete() {
     const lat = Number(manual.lat.trim().replace(",", ".")), lng = Number(manual.lng.trim().replace(",", "."));
     if (!manual.lat.trim() || !manual.lng.trim() || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
       return setMsg({ ok: false, text: "Coordenadas inválidas. A latitude vai de -90 a 90 e a longitude de -180 a 180." });
+    if (!alterando) return;
     setPino({ lat, lng });
     setMsg({ ok: true, text: "Alfinete colocado. Arraste-o para ajustar e confirme." });
   }
 
   function minhaLocalizacao() {
+    if (!alterando) return;
     if (!navigator.geolocation) return setMsg({ ok: false, text: "Seu navegador não permite obter a localização." });
     navigator.geolocation.getCurrentPosition((p) => { setPino({ lat: p.coords.latitude, lng: p.coords.longitude }); setMsg(null); }, () => setMsg({ ok: false, text: "Não foi possível obter sua localização. Clique no mapa para colocar o alfinete." }), { timeout: 8000 });
   }
@@ -102,10 +112,11 @@ export default function Frete() {
 
   async function buscarEndereco(e: React.FormEvent) {
     e.preventDefault();
-    if (!busca.trim()) return;
+    if (!busca.trim() || !alterando) return;
     setMsg(null);
     const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(busca)}`).then((x) => x.json()).catch(() => null);
     if (!r?.length) return setMsg({ ok: false, text: "Endereço não encontrado. Tente com cidade e estado, ou clique no mapa." });
+    if (!alterando) return;
     setPino({ lat: parseFloat(r[0].lat), lng: parseFloat(r[0].lon) });
     setMsg({ ok: true, text: "Alfinete colocado. Arraste-o para o ponto exato e confirme." });
   }
@@ -208,16 +219,21 @@ export default function Frete() {
 
       <section ref={mapaRef} className="panel" style={{ marginBottom: 16 }}>
         <h2 style={{ marginTop: 0 }}>1. Onde fica a fábrica</h2>
-        <p className="mut">Use os botões sobre o mapa (🔎 buscar endereço, 📍 minha localização, ✏️ digitar coordenadas) ou clique direto no mapa. Arraste o alfinete até o ponto exato e confirme.</p>
+        <p className="mut">O local da fábrica fica <b>travado</b>: nada o altera por engano. Para mudar, ligue o botão <b>⌖ Alterar local da fábrica</b> sobre o mapa; só então a busca, a localização, as coordenadas e o clique no mapa funcionam.</p>
         <Mapa origem={origem} raios={raios} pino={pino} pinoRegra={pinoRegra} kmRegra={kmRegra} modo={modo}
-          onPino={(lat, lng) => { if (admin && temLoja) { setPino({ lat, lng }); setMsg(null); } }}
+          onPino={(lat, lng) => { if (admin && temLoja && alterando) { setPino({ lat, lng }); setMsg(null); } }}
           onPinoRegra={(lat, lng) => { setForm((f) => ({ ...f, centro: "proprio", cLat: lat.toFixed(6), cLng: lng.toFixed(6) })); setModo("fabrica"); }}>
           {admin && temLoja && modo === "fabrica" && (
             <>
-              <div className="maptools" role="toolbar" aria-label="Marcar o local da fábrica">
-                <button type="button" className={`maptool${painel === "endereco" ? " ativo" : ""}`} title="Buscar por endereço" aria-label="Buscar por endereço" onClick={() => setPainel(painel === "endereco" ? null : "endereco")}>🔎</button>
-                <button type="button" className="maptool" title="Usar minha localização" aria-label="Usar minha localização" onClick={minhaLocalizacao}>📍</button>
-                <button type="button" className={`maptool${painel === "manual" ? " ativo" : ""}`} title="Inserir manualmente (latitude e longitude)" aria-label="Inserir manualmente" onClick={() => setPainel(painel === "manual" ? null : "manual")}>✏️</button>
+              <div className="maptools" role="toolbar" aria-label="Local da fábrica">
+                <button type="button" className={`maptool${alterando ? " ativo" : ""}`} aria-pressed={alterando} title={alterando ? "Alteração liberada: clique para travar o local da fábrica" : "Local da fábrica travado: clique para liberar a alteração"} aria-label="Alterar local da fábrica" onClick={alternarTrava}>
+                  <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><circle cx="16" cy="16" r="10" fill="none" stroke="currentColor" strokeWidth="3" /><path d="M16 2v8M16 22v8M2 16h8M22 16h8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
+                </button>
+                {alterando && <>
+                  <button type="button" className={`maptool${painel === "endereco" ? " ativo" : ""}`} title="Buscar por endereço" aria-label="Buscar por endereço" onClick={() => setPainel(painel === "endereco" ? null : "endereco")}>🔎</button>
+                  <button type="button" className="maptool" title="Usar minha localização" aria-label="Usar minha localização" onClick={minhaLocalizacao}>📍</button>
+                  <button type="button" className={`maptool${painel === "manual" ? " ativo" : ""}`} title="Inserir manualmente (latitude e longitude)" aria-label="Inserir manualmente" onClick={() => setPainel(painel === "manual" ? null : "manual")}>✏️</button>
+                </>}
               </div>
               {painel === "endereco" && (
                 <form onSubmit={buscarEndereco} className="mappanel">
@@ -242,15 +258,15 @@ export default function Frete() {
               <button type="button" className="ghost sm" onClick={() => setModo("fabrica")}>Cancelar</button>
             </div>
           )}
-          {pino && modo === "fabrica" && (
+          {pino && alterando && modo === "fabrica" && (
             <div className="mapbar">
-              <button type="button" onClick={confirmarPino}>Confirmar local da fábrica</button>
+              <button type="button" onClick={confirmarPino}>{origem ? "Substituir local da fábrica" : "Confirmar local da fábrica"}</button>
               <button type="button" className="ghost" onClick={() => setPino(null)}>Cancelar</button>
               <span className="mut">{pino.lat.toFixed(5)}, {pino.lng.toFixed(5)}</span>
             </div>
           )}
         </Mapa>
-        <p className="mut" style={{ marginTop: 8 }}>{origem ? `Fábrica marcada${origem.rotulo ? `: ${origem.rotulo}` : ""}.` : "Local da fábrica ainda não confirmado. Sem ele, as regras por distância não funcionam."}</p>
+        <p className="mut" style={{ marginTop: 8 }}>{origem ? `🔒 Local da fábrica fixo${origem.rotulo ? `: ${origem.rotulo}` : ""}.` : "Local da fábrica ainda não confirmado. Sem ele, as regras por distância não funcionam."}</p>
       </section>
 
       <section className="panel" style={{ marginBottom: 16 }}>
