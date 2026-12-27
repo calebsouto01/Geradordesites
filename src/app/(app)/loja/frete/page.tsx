@@ -6,13 +6,18 @@ import { brl, deCentavos, mensagemErro, paraCentavos, pode } from "@/lib/loja/ty
 
 const Mapa = dynamic(() => import("@/components/MapaOrigem"), { ssr: false, loading: () => <p className="mut">Carregando mapa…</p> });
 
-type Regra = { id: number; nome: string; tipo: "estado" | "cidade" | "bairro" | "distancia"; uf: string | null; cidade: string | null; bairro: string | null; distancia_max_km: number | null; centro_lat: number | null; centro_lng: number | null; frete_centavos: number; frete_gratis_acima_centavos: number | null; desconto_percent: number; prazo_dias: number | null; ativo: boolean };
-const TIPOS_UI = { distancia: "Raio a partir do alfinete", area: "Área predefinida (estado, cidade ou bairro)" } as const;
+type Regra = { id: number; nome: string; tipo: "estado" | "cidade" | "bairro" | "distancia" | "km"; uf: string | null; cidade: string | null; bairro: string | null; distancia_max_km: number | null; centro_lat: number | null; centro_lng: number | null; preco_km_centavos: number | null; usa_peso: boolean; preco_kg_centavos: number | null; frete_centavos: number; frete_gratis_acima_centavos: number | null; desconto_percent: number; prazo_dias: number | null; ativo: boolean };
+const TIPOS_UI = { km: "Km (preço por quilômetro rodado)", distancia: "Raio (a partir de um alfinete)", local: "Local fixo (estado ou cidade)" } as const;
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
-const vazio = { id: 0, nome: "", tipo: "area" as "area" | "distancia", uf: "SP", cidade: "", bairro: "", km: "50", centro: "fabrica" as "fabrica" | "proprio", cLat: "", cLng: "", frete: "", gratis: "", desconto: "", prazo: "", ativo: true };
+const vazio = { id: 0, nome: "", tipo: "local" as "km" | "distancia" | "local", precoKm: "", kmMax: "", usaPeso: false, precoKg: "", uf: "SP", cidade: "", bairro: "", km: "50", centro: "fabrica" as "fabrica" | "proprio", cLat: "", cLng: "", frete: "", gratis: "", desconto: "", prazo: "", ativo: true };
 type Form = typeof vazio;
 
-const descreve = (r: Regra) => r.tipo === "estado" ? r.uf : r.tipo === "cidade" ? `${r.cidade}/${r.uf}` : r.tipo === "bairro" ? `${r.bairro}, ${r.cidade}/${r.uf}` : `até ${r.distancia_max_km} km ${r.centro_lat != null ? "do alfinete da regra" : "da fábrica"}`;
+const freteTxt = (r: Regra) => [
+  r.tipo === "km" ? `${r.frete_centavos ? brl(r.frete_centavos) + " + " : ""}${brl(r.preco_km_centavos ?? 0)}/km` : brl(r.frete_centavos),
+  r.usa_peso ? `+ ${brl(r.preco_kg_centavos ?? 0)}/kg` : "",
+].filter(Boolean).join(" ");
+const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const descreve = (r: Regra) => r.tipo === "km" ? `a partir da fábrica${r.distancia_max_km ? `, até ${r.distancia_max_km} km` : ""}` : r.tipo === "estado" ? r.uf : r.tipo === "cidade" ? `${r.cidade}/${r.uf}` : r.tipo === "bairro" ? `${r.bairro}, ${r.cidade}/${r.uf}` : `até ${r.distancia_max_km} km ${r.centro_lat != null ? "do alfinete da regra" : "da fábrica"}`;
 
 export default function Frete() {
   const { supabase, donoId, papel, pronto, erro } = useLoja();
@@ -28,6 +33,8 @@ export default function Frete() {
   const [busy, setBusy] = useState(false);
   const [painel, setPainel] = useState<"endereco" | "manual" | null>(null);
   const [manual, setManual] = useState({ lat: "", lng: "" });
+  const [cidades, setCidades] = useState<string[]>([]);
+  const cacheCidades = useRef<Record<string, string[]>>({});
   const [modo, setModo] = useState<"fabrica" | "regra">("fabrica");
   const mapaRef = useRef<HTMLElement>(null);
   const [pino, setPino] = useState<{ lat: number; lng: number } | null>(null);
@@ -36,7 +43,7 @@ export default function Frete() {
 
   const carregar = useCallback(async () => {
     const [r, c] = await Promise.all([
-      supabase.from("loja_frete_regras").select("id, nome, tipo, uf, cidade, bairro, distancia_max_km, centro_lat, centro_lng, frete_centavos, frete_gratis_acima_centavos, desconto_percent, prazo_dias, ativo").order("tipo").order("nome"),
+      supabase.from("loja_frete_regras").select("id, nome, tipo, uf, cidade, bairro, distancia_max_km, centro_lat, centro_lng, preco_km_centavos, usa_peso, preco_kg_centavos, frete_centavos, frete_gratis_acima_centavos, desconto_percent, prazo_dias, ativo").order("tipo").order("nome"),
       supabase.from("loja_config").select("slug, origem_lat, origem_lng, origem_rotulo").maybeSingle(),
     ]);
     if (r.error || c.error) setMsg({ ok: false, text: "Não foi possível carregar os dados. Atualize a página." });
@@ -48,6 +55,21 @@ export default function Frete() {
   useEffect(() => { if (pronto) carregar(); }, [pronto, carregar]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => { setForm((f) => ({ ...f, [k]: v })); setMsg(null); };
+
+  // Lista de cidades do estado escolhido (IBGE), para o campo de busca de cidade.
+  useEffect(() => {
+    if (form.tipo !== "local") return;
+    const uf = form.uf;
+    if (cacheCidades.current[uf]) { setCidades(cacheCidades.current[uf]); return; }
+    setCidades([]);
+    let vivo = true;
+    fetch(`https://servicodados.ibge.gov.br/api/v1/localidades/estados/${uf}/municipios?orderBy=nome`).then((r) => r.json()).then((l: { nome: string }[]) => {
+      if (!vivo || !Array.isArray(l)) return;
+      cacheCidades.current[uf] = l.map((c) => c.nome);
+      setCidades(cacheCidades.current[uf]);
+    }).catch(() => { /* sem a lista, o campo aceita digitação livre */ });
+    return () => { vivo = false; };
+  }, [form.tipo, form.uf]);
 
   async function confirmarPino() {
     if (!pino) return;
@@ -88,7 +110,7 @@ export default function Frete() {
   }
 
   function editar(r: Regra) {
-    setForm({ id: r.id, nome: r.nome, tipo: r.tipo === "distancia" ? "distancia" as const : "area" as const, uf: r.uf ?? "SP", cidade: r.cidade ?? "", bairro: r.bairro ?? "", km: r.distancia_max_km?.toString() ?? "50", centro: r.centro_lat != null ? "proprio" as const : "fabrica" as const, cLat: r.centro_lat?.toString() ?? "", cLng: r.centro_lng?.toString() ?? "", frete: deCentavos(r.frete_centavos), gratis: deCentavos(r.frete_gratis_acima_centavos), desconto: r.desconto_percent ? String(r.desconto_percent) : "", prazo: r.prazo_dias?.toString() ?? "", ativo: r.ativo });
+    setForm({ id: r.id, nome: r.nome, tipo: r.tipo === "km" ? "km" as const : r.tipo === "distancia" ? "distancia" as const : "local" as const, precoKm: deCentavos(r.preco_km_centavos), kmMax: r.tipo === "km" ? r.distancia_max_km?.toString() ?? "" : "", usaPeso: r.usa_peso, precoKg: deCentavos(r.preco_kg_centavos), uf: r.uf ?? "SP", cidade: r.cidade ?? "", bairro: r.bairro ?? "", km: r.distancia_max_km?.toString() ?? "50", centro: r.centro_lat != null ? "proprio" as const : "fabrica" as const, cLat: r.centro_lat?.toString() ?? "", cLng: r.centro_lng?.toString() ?? "", frete: deCentavos(r.frete_centavos), gratis: deCentavos(r.frete_gratis_acima_centavos), desconto: r.desconto_percent ? String(r.desconto_percent) : "", prazo: r.prazo_dias?.toString() ?? "", ativo: r.ativo });
     setEditando(true); setMsg(null);
   }
 
@@ -102,16 +124,26 @@ export default function Frete() {
     if (frete === null || (form.gratis.trim() && gratis === null)) return setMsg({ ok: false, text: "Confira os valores de frete." });
     if (!Number.isFinite(desc) || desc < 0 || desc > 100) return setMsg({ ok: false, text: "O desconto deve ficar entre 0 e 100%." });
     if (form.tipo === "distancia" && (!km || km <= 0)) return setMsg({ ok: false, text: "Informe a distância máxima em quilômetros." });
-    if (form.tipo === "area" && form.bairro.trim() && !form.cidade.trim()) return setMsg({ ok: false, text: "Para limitar por bairro, informe também a cidade." });
+    const precoKm = form.precoKm.trim() ? paraCentavos(form.precoKm) : null;
+    const precoKg = form.precoKg.trim() ? paraCentavos(form.precoKg) : null;
+    const kmMax = form.kmMax.trim() ? Number(form.kmMax.replace(",", ".")) : null;
+    if (form.tipo === "km" && precoKm === null) return setMsg({ ok: false, text: "Informe o preço por quilômetro. Ex.: 1,50" });
+    if (form.tipo === "km" && form.kmMax.trim() && (!kmMax || kmMax <= 0)) return setMsg({ ok: false, text: "A distância máxima deve ser maior que zero (ou deixe vazio)." });
+    if (form.tipo === "km" && !origem) return setMsg({ ok: false, text: "Confirme primeiro o local da fábrica no mapa: o cálculo por km parte dele." });
+    const comPeso = form.usaPeso && form.tipo !== "distancia";
+    if (comPeso && precoKg === null) return setMsg({ ok: false, text: "Informe o preço por quilo (kg) para somar o peso do pedido." });
+    if (form.tipo === "local" && form.cidade.trim() && cidades.length && !cidades.some((c) => norm(c) === norm(form.cidade))) return setMsg({ ok: false, text: "Escolha uma cidade da lista sugerida para o estado selecionado." });
     const cLat = Number(form.cLat.replace(",", ".")), cLng = Number(form.cLng.replace(",", "."));
     const centroOk = form.cLat.trim() !== "" && form.cLng.trim() !== "" && Number.isFinite(cLat) && Number.isFinite(cLng) && Math.abs(cLat) <= 90 && Math.abs(cLng) <= 180;
     if (form.tipo === "distancia" && form.centro === "proprio" && !centroOk) return setMsg({ ok: false, text: "Marque o alfinete da regra no mapa ou informe latitude e longitude válidas." });
     if (form.tipo === "distancia" && form.centro === "fabrica" && !origem) return setMsg({ ok: false, text: "Confirme primeiro o local da fábrica no mapa, ou use um alfinete próprio para esta regra." });
     // Área predefinida: só o estado = estado inteiro; com cidade = cidade; com cidade e bairro = bairro.
-    const t: Regra["tipo"] = form.tipo === "distancia" ? "distancia" : form.bairro.trim() ? "bairro" : form.cidade.trim() ? "cidade" : "estado";
+    // Local fixo: só o estado = estado inteiro; com cidade = cidade (regras antigas por bairro continuam valendo).
+    const t: Regra["tipo"] = form.tipo === "km" ? "km" : form.tipo === "distancia" ? "distancia" : form.bairro.trim() ? "bairro" : form.cidade.trim() ? "cidade" : "estado";
+    const semUf = t === "distancia" || t === "km";
     const row = {
-      nome: form.nome.trim(), tipo: t, uf: t === "distancia" ? null : form.uf, cidade: t === "cidade" || t === "bairro" ? form.cidade.trim() : null, bairro: t === "bairro" ? form.bairro.trim() : null,
-      distancia_max_km: t === "distancia" ? km : null, centro_lat: t === "distancia" && form.centro === "proprio" ? cLat : null, centro_lng: t === "distancia" && form.centro === "proprio" ? cLng : null, frete_centavos: frete, frete_gratis_acima_centavos: gratis, desconto_percent: desc, prazo_dias: form.prazo.trim() ? Number(form.prazo) : null, ativo: form.ativo,
+      nome: form.nome.trim(), tipo: t, uf: semUf ? null : form.uf, cidade: t === "cidade" || t === "bairro" ? form.cidade.trim() : null, bairro: t === "bairro" ? form.bairro.trim() : null,
+      distancia_max_km: t === "distancia" ? km : t === "km" ? kmMax : null, preco_km_centavos: t === "km" ? precoKm : null, usa_peso: comPeso, preco_kg_centavos: comPeso ? precoKg : null, centro_lat: t === "distancia" && form.centro === "proprio" ? cLat : null, centro_lng: t === "distancia" && form.centro === "proprio" ? cLng : null, frete_centavos: frete, frete_gratis_acima_centavos: gratis, desconto_percent: desc, prazo_dias: form.prazo.trim() ? Number(form.prazo) : null, ativo: form.ativo,
     };
     setBusy(true);
     const { error } = form.id ? await supabase.from("loja_frete_regras").update(row).eq("id", form.id) : await supabase.from("loja_frete_regras").insert({ ...row, dono_id: donoId });
@@ -217,8 +249,8 @@ export default function Frete() {
               {regras.map((r) => (
                 <tr key={r.id} style={r.ativo ? undefined : { opacity: 0.5 }}>
                   <td data-l="Regra">{r.nome}{!r.ativo && <span className="mut"> (desligada)</span>}</td>
-                  <td data-l="Local">{r.tipo === "distancia" ? "Raio" : "Área"}: {descreve(r)}</td>
-                  <td data-l="Frete">{brl(r.frete_centavos)}</td>
+                  <td data-l="Local">{r.tipo === "km" ? "Km" : r.tipo === "distancia" ? "Raio" : "Local fixo"}: {descreve(r)}</td>
+                  <td data-l="Frete">{freteTxt(r)}</td>
                   <td data-l="Grátis">{r.frete_gratis_acima_centavos != null ? brl(r.frete_gratis_acima_centavos) : "—"}</td>
                   <td data-l="Desconto">{r.desconto_percent ? `${r.desconto_percent}%` : "—"}</td>
                   <td data-l="Prazo">{r.prazo_dias != null ? `${r.prazo_dias} dias` : "—"}</td>
@@ -238,9 +270,19 @@ export default function Frete() {
           <label className="f">Tipo de regra
             <select value={form.tipo} onChange={(e) => set("tipo", e.target.value as Form["tipo"])}>{Object.entries(TIPOS_UI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           </label>
-          {form.tipo === "area" && <label className="f">Estado<select value={form.uf} onChange={(e) => set("uf", e.target.value)}>{UFS.map((u) => <option key={u}>{u}</option>)}</select></label>}
-          {form.tipo === "area" && <label className="f">Cidade (deixe vazio para o estado inteiro)<input value={form.cidade} maxLength={80} onChange={(e) => set("cidade", e.target.value)} /></label>}
-          {form.tipo === "area" && <label className="f">Bairro (deixe vazio para a cidade inteira)<input value={form.bairro} maxLength={80} disabled={!form.cidade.trim()} onChange={(e) => set("bairro", e.target.value)} /></label>}
+          {form.tipo === "local" && <label className="f">Estado<select value={form.uf} onChange={(e) => { set("uf", e.target.value); set("cidade", ""); }}>{UFS.map((u) => <option key={u}>{u}</option>)}</select></label>}
+          {form.tipo === "local" && (
+            <label className="f">Cidade (comece a digitar; vazio = estado inteiro)
+              <input value={form.cidade} maxLength={80} list="lista-cidades" autoComplete="off" onChange={(e) => set("cidade", e.target.value)} placeholder={cidades.length ? "Buscar cidade…" : "Carregando cidades…"} />
+              <datalist id="lista-cidades">{cidades.map((c) => <option key={c} value={c} />)}</datalist>
+            </label>
+          )}
+          {form.tipo === "km" && (
+            <label className="f">Preço por km (R$)<input value={form.precoKm} inputMode="decimal" onChange={(e) => set("precoKm", e.target.value)} placeholder="Ex.: 1,50" /></label>
+          )}
+          {form.tipo === "km" && (
+            <label className="f">Atende até quantos km (opcional)<input value={form.kmMax} inputMode="decimal" onChange={(e) => set("kmMax", e.target.value.replace(/[^\d.,]/g, ""))} placeholder="Vazio = sem limite" /></label>
+          )}
           {form.tipo === "distancia" && (
             <div className="f wide campo">Raio (km)
               <span className="stepper">
@@ -266,7 +308,18 @@ export default function Frete() {
               {form.centro === "fabrica" && !origem && <span className="mut">Confirme o local da fábrica no mapa acima, ou use um alfinete próprio.</span>}
             </div>
           )}
-          <label className="f">Frete (R$)<input value={form.frete} inputMode="decimal" onChange={(e) => set("frete", e.target.value)} placeholder="0,00 = frete grátis" /></label>
+          <label className="f">{form.tipo === "km" ? "Taxa base (R$), opcional" : "Frete (R$)"}<input value={form.frete} inputMode="decimal" onChange={(e) => set("frete", e.target.value)} placeholder={form.tipo === "km" ? "Soma-se ao valor por km" : "0,00 = frete grátis"} /></label>
+          {form.tipo !== "distancia" && (
+            <div className="f wide campo">
+              <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={form.usaPeso} onChange={(e) => set("usaPeso", e.target.checked)} style={{ width: "auto" }} />Somar o peso dos produtos do pedido no frete</label>
+              {form.usaPeso && (
+                <span className="actions">
+                  <input value={form.precoKg} inputMode="decimal" onChange={(e) => set("precoKg", e.target.value)} placeholder="Preço por kg (R$). Ex.: 2,00" aria-label="Preço por quilo" style={{ width: 240 }} />
+                  <span className="mut">Frete = {form.tipo === "km" ? "taxa base + km × preço do km" : "valor do frete"} + peso total (kg) × preço do kg. Produtos sem peso cadastrado contam zero.</span>
+                </span>
+              )}
+            </div>
+          )}
           <label className="f">Frete grátis em compras a partir de (R$), opcional<input value={form.gratis} inputMode="decimal" onChange={(e) => set("gratis", e.target.value)} /></label>
           <label className="f">Desconto promocional (%), opcional<input value={form.desconto} inputMode="decimal" onChange={(e) => set("desconto", e.target.value)} placeholder="Ex.: 5" /></label>
           <label className="f">Prazo de entrega (dias), opcional<input value={form.prazo} inputMode="numeric" onChange={(e) => set("prazo", e.target.value.replace(/\D/g, ""))} /></label>
