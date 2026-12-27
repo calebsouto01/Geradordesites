@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const abas = [["/loja", "Painel"], ["/loja/pedidos", "Pedidos"], ["/loja/produtos", "Produtos e estoque"], ["/loja/equipe", "Equipe"]] as const;
+const abas = [["/loja", "Painel"], ["/loja/pedidos", "Pedidos"], ["/loja/produtos", "Produtos e estoque"], ["/loja/vitrine", "Vitrine"], ["/loja/equipe", "Equipe"]] as const;
 
 export default function LojaTabs() {
   const path = usePathname();

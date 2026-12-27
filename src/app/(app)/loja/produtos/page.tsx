@@ -1,10 +1,11 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { useLoja } from "@/lib/loja/useLoja";
+import { uploadImage } from "@/lib/client/upload";
 import { brl, deCentavos, mensagemErro, paraCentavos, pode, type Produto } from "@/lib/loja/types";
 
-const CAMPOS = "id, sku, nome, descricao, preco_centavos, preco_cnpj_centavos, estoque, estoque_minimo, sob_encomenda, ativo";
-const vazio = { nome: "", sku: "", descricao: "", preco: "", precoCnpj: "", minimo: "0", estoqueInicial: "0", sobEncomenda: false, ativo: true };
+const CAMPOS = "id, sku, nome, descricao, foto_url, preco_centavos, preco_cnpj_centavos, estoque, estoque_minimo, sob_encomenda, ativo";
+const vazio = { foto: "", nome: "", sku: "", descricao: "", preco: "", precoCnpj: "", minimo: "0", estoqueInicial: "0", sobEncomenda: false, ativo: true };
 type Form = typeof vazio;
 
 export default function Produtos() {
@@ -32,7 +33,7 @@ export default function Produtos() {
 
   function novo() { setForm(vazio); setEditando(null); setAberto(true); setMsg(null); }
   function editar(p: Produto) {
-    setForm({ nome: p.nome, sku: p.sku ?? "", descricao: p.descricao ?? "", preco: deCentavos(p.preco_centavos), precoCnpj: deCentavos(p.preco_cnpj_centavos), minimo: String(p.estoque_minimo), estoqueInicial: "0", sobEncomenda: p.sob_encomenda, ativo: p.ativo });
+    setForm({ foto: p.foto_url ?? "", nome: p.nome, sku: p.sku ?? "", descricao: p.descricao ?? "", preco: deCentavos(p.preco_centavos), precoCnpj: deCentavos(p.preco_cnpj_centavos), minimo: String(p.estoque_minimo), estoqueInicial: "0", sobEncomenda: p.sob_encomenda, ativo: p.ativo });
     setEditando(p.id); setAberto(true); setMsg(null);
   }
 
@@ -48,7 +49,7 @@ export default function Produtos() {
     if (!Number.isInteger(minimo) || minimo < 0 || !Number.isInteger(inicial) || inicial < 0) return setMsg({ ok: false, text: "Confira as quantidades." });
     setBusy(true); setMsg(null);
     const row = {
-      sku: form.sku.trim() || null, nome: form.nome.trim(), descricao: form.descricao.trim() || null, preco_centavos: preco, preco_cnpj_centavos: precoCnpj,
+      sku: form.sku.trim() || null, foto_url: form.foto || null, nome: form.nome.trim(), descricao: form.descricao.trim() || null, preco_centavos: preco, preco_cnpj_centavos: precoCnpj,
       estoque_minimo: minimo, sob_encomenda: form.sobEncomenda, ativo: form.ativo,
     };
     if (editando) {
@@ -62,6 +63,16 @@ export default function Produtos() {
     setBusy(false); setAberto(false); setEditando(null); setForm(vazio);
     setMsg({ ok: true, text: "Produto salvo." });
     await carregar();
+  }
+
+  const [enviando, setEnviando] = useState(false);
+  async function enviarFoto(file: File | undefined) {
+    if (!file) return;
+    setEnviando(true); setMsg(null);
+    const r = await uploadImage(file, "foto");
+    setEnviando(false);
+    if (r.error || !r.url) return setMsg({ ok: false, text: r.error ?? "Não foi possível enviar a foto." });
+    set("foto", r.url);
   }
 
   async function ajustar(p: Produto, sinal: 1 | -1) {
@@ -97,6 +108,14 @@ export default function Produtos() {
 
       {aberto && (
         <form className="panel fgrid" onSubmit={salvar} style={{ marginBottom: 18 }}>
+          <div className="f wide">Foto do produto (opcional)
+            <span style={{ display: "flex", gap: 12, alignItems: "center" }}>
+              {form.foto && <img src={form.foto} alt="" width={72} height={72} style={{ objectFit: "cover", borderRadius: 10, border: "1px solid var(--line)" }} />}
+              <input type="file" accept="image/png,image/jpeg,image/webp" disabled={enviando} onChange={(e) => enviarFoto(e.target.files?.[0])} />
+              {form.foto && <button type="button" className="ghost sm" onClick={() => set("foto", "")}>Remover foto</button>}
+              {enviando && <span className="mut">Enviando…</span>}
+            </span>
+          </div>
           <label className="f wide">Nome do produto<input value={form.nome} maxLength={160} onChange={(e) => set("nome", e.target.value)} required /></label>
           <label className="f">Código (SKU), opcional<input value={form.sku} maxLength={60} onChange={(e) => set("sku", e.target.value)} /></label>
           <label className="f">Preço (R$)<input value={form.preco} inputMode="decimal" onChange={(e) => set("preco", e.target.value)} placeholder="49,90" required /></label>
