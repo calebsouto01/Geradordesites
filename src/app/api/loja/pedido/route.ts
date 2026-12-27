@@ -3,6 +3,7 @@ import { createAnonClient } from "@/lib/supabase/anon";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { allowIp, tooMany } from "@/lib/rate";
 import { consultarCep } from "@/lib/cep";
+import { criarCobranca } from "@/lib/loja/mercadopago";
 
 const txt = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 
@@ -46,5 +47,8 @@ export async function POST(request: Request) {
   }
   const out = data as { token?: string; numero?: number } | null;
   const token = out?.token;
-  return token ? NextResponse.json({ ok: true, token, numero: out?.numero }) : NextResponse.json({ error: "Não foi possível registrar o pedido." }, { status: 500 });
+  if (!token) return NextResponse.json({ error: "Não foi possível registrar o pedido." }, { status: 500 });
+  // Pagamento online (se a fábrica ativou): tenta já abrir o link. Se falhar, o cliente paga depois pela página do pedido.
+  const cobranca = await criarCobranca(admin, { slug, token, origem: new URL(request.url).origin }).catch(() => ({ url: undefined }));
+  return token ? NextResponse.json({ ok: true, token, numero: out?.numero, pagar_url: cobranca.url ?? null }) : NextResponse.json({ error: "Não foi possível registrar o pedido." }, { status: 500 });
 }
