@@ -70,7 +70,10 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getUser();
   if (!data.user) {
     if (path.startsWith("/api")) return NextResponse.json({ error: "Faça login para continuar." }, { status: 401 });
-    return NextResponse.redirect(new URL("/login", request.url));
+    // Link de e-mail do Supabase que caiu na página inicial: mantém o código para a tela de login concluir a validação.
+    const login = new URL("/login", request.url);
+    if (path === "/" && request.nextUrl.searchParams.has("code")) login.search = request.nextUrl.search;
+    return NextResponse.redirect(login);
   }
   return response;
 }
