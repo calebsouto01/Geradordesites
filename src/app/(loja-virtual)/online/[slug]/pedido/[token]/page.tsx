@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { createAnonClient } from "@/lib/supabase/anon";
 import { ETAPAS_CLIENTE, STATUS_CLIENTE, apenasDigitos, type PedidoPublico } from "@/lib/loja/publico";
 import { brl, dataHora } from "@/lib/loja/types";
+import PagarAgora from "@/components/loja-virtual/PagarAgora";
 import PedidoAcoes from "@/components/loja-virtual/PedidoAcoes";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,7 @@ export default async function Pedido({ params }: { params: Promise<{ slug: strin
           })}
         </ol>
 
+        {p.status === "recebido" && p.pagamento_online && <PagarAgora slug={slug} token={token} />}
         {p.status === "recebido" && p.instrucoes_pagamento && (
           <div className="lv-aviso"><b>Como pagar</b><p style={{ whiteSpace: "pre-wrap", margin: "6px 0 0" }}>{p.instrucoes_pagamento}</p></div>
         )}

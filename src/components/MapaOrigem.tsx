@@ -13,6 +13,13 @@ type Props = {
   children?: React.ReactNode;                                                 // controles flutuantes sobre o mapa
 };
 
+// Local da fábrica confirmado: círculo com cruz (mira). Fixo: não arrasta e não responde a cliques.
+const iconeFabrica = L.divIcon({
+  className: "cruz-fabrica",
+  html: '<svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="rgba(79,70,229,.15)" stroke="#4f46e5" stroke-width="3"/><path d="M16 1v9M16 22v9M1 16h9M22 16h9" stroke="#4f46e5" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="16" r="2.5" fill="#4f46e5"/></svg>',
+  iconSize: [32, 32], iconAnchor: [16, 16],
+});
+
 const icone = (cls: string) => L.divIcon({ className: `alfinete ${cls}`, html: '<span class="alfinete-corpo"></span>', iconSize: [28, 38], iconAnchor: [14, 38] });
 
 // Mapa da fábrica. Clique coloca o alfinete; arrastar ajusta. Marcadores desenhados em CSS (sem imagens).
@@ -42,7 +49,7 @@ export default function MapaOrigem({ origem, raios, pino, onPino, pinoRegra, kmR
     const m = mapa.current, g = camada.current;
     if (!m || !g) return;
     g.clearLayers();
-    if (origem) L.circleMarker([origem.lat, origem.lng], { radius: 9, color: "#4f46e5", fillColor: "#4f46e5", fillOpacity: 0.9 }).bindTooltip("Fábrica").addTo(g);
+    if (origem) L.marker([origem.lat, origem.lng], { icon: iconeFabrica, draggable: false, interactive: true, keyboard: false, title: "Local da fábrica (fixo)" }).bindTooltip("Fábrica (local fixo)").addTo(g);
     for (const r of raios) {
       const c = r.lat != null && r.lng != null ? { lat: r.lat, lng: r.lng } : origem;
       if (!c) continue;

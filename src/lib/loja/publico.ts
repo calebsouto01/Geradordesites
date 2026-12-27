@@ -3,12 +3,12 @@ export type ProdutoVitrine = { id: number; nome: string; descricao: string | nul
 
 export type Vitrine = {
   nome: string; descricao: string | null; whatsapp: string | null;
-  frete_fixo_centavos: number; frete_gratis_acima_centavos: number | null;
+  frete_fixo_centavos: number; frete_gratis_acima_centavos: number | null; pagamento_online?: boolean;
   produtos: ProdutoVitrine[];
 };
 
 export type PedidoPublico = {
-  loja: string; whatsapp: string | null; instrucoes_pagamento: string | null;
+  loja: string; whatsapp: string | null; instrucoes_pagamento: string | null; pagamento_online?: boolean;
   numero: number; status: string; cliente_nome: string; rastreio: string | null;
   subtotal_centavos: number; frete_centavos: number; desconto_centavos: number; total_centavos: number; etapas: { status: string; em: string }[];
   endereco: string | null; cidade: string | null; uf: string | null; created_at: string;

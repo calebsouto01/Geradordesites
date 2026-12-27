@@ -87,6 +87,7 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
     if (!res || !res.ok || !json.token) return setErro(json.error ?? "Não foi possível enviar o pedido. Verifique a conexão e tente de novo.");
     try { localStorage.removeItem(chave); } catch { /* sem memória local */ }
     if (json.numero) salvarPedido(slug, { token: json.token, numero: json.numero });
+    if (json.pagar_url) { window.location.href = json.pagar_url; return; } // segue para o pagamento no Mercado Pago
     router.push(`/online/${slug}/pedido/${json.token}`);
   }
 
@@ -205,7 +206,7 @@ export default function VitrineCliente({ slug, vitrine }: { slug: string; vitrin
                   {cot && desconto > 0 && <p className="lv-ok"><span>Desconto da sua região</span><span>− {brl(desconto)}</span></p>}
                   {!cot && !cotando && !cotErro && <p className="lv-mut">Informe o CEP para calcular o frete.</p>}
                   <p className="lv-total"><span>Total ({itensTotal} {itensTotal === 1 ? "item" : "itens"})</span><span>{cot ? brl(total) : "—"}</span></p>
-                  <p className="lv-mut">Você recebe as instruções de pagamento logo após enviar o pedido.</p>
+                  <p className="lv-mut">{vitrine.pagamento_online ? "Depois de enviar, você será levado ao Mercado Pago para pagar (Pix, cartão ou boleto)." : "Você recebe as instruções de pagamento logo após enviar o pedido."}</p>
                   {erro && <p className="lv-erro" role="alert">{erro}</p>}
                   <button type="submit" className="lv-btn lv-grande" disabled={busy || cotando || !cot}>{busy ? "Enviando…" : "Enviar pedido"}</button>
                   <button type="button" className="lv-btn lv-sec" onClick={() => setEtapa("carrinho")}>Voltar ao carrinho</button>
