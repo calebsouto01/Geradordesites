@@ -642,3 +642,34 @@ a.quota { text-decoration:none; color:inherit; } .ok { color:var(--ok); }
 .alfinete-corpo::after { content: ""; position: absolute; width: 8px; height: 8px; background: #fff; border-radius: 50%; top: 7px; left: 7px; }
 .icone { font-size: 18px; line-height: 1; padding: 8px 12px; min-width: 44px; }
 .icone.ativo { outline: 2px solid var(--accent, #4f46e5); }
+
+/* Mapa: menu flutuante sobre o mapa */
+.mapawrap { position: relative; }
+.mapawrap .mapa { height: 420px; border-radius: 12px; border: 1px solid var(--line); z-index: 0; }
+.mapawrap[data-modo="regra"] .mapa { cursor: crosshair; box-shadow: 0 0 0 3px #2563eb55; }
+.maptools { position: absolute; top: 12px; right: 12px; z-index: 1000; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: var(--card); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.maptool { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 10px; border: 0; background: transparent; color: var(--fg); font-size: 19px; line-height: 1; cursor: pointer; padding: 0; }
+.maptool:hover, .maptool.ativo { background: var(--card2); }
+.maptool.ativo { outline: 2px solid var(--acc); }
+.mappanel { position: absolute; top: 12px; right: 76px; z-index: 1000; width: min(330px, calc(100% - 100px)); padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--card); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.mappanel h3 { margin: 0; font-size: 14px; }
+.mappanel .mut { font-size: 12px; }
+.mappanel input { width: 100%; }
+.mapbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 1000; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; padding: 8px 12px; max-width: calc(100% - 24px); background: var(--card); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
+.mapbar .mut { font-size: 12px; }
+.mapbanner { position: absolute; top: 12px; left: 12px; right: 76px; z-index: 1000; padding: 9px 12px; background: #1d4ed8; color: #fff; border-radius: 12px; font-size: 14px; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.alfinete.regra .alfinete-corpo { background: #2563eb; }
+.stepper { display: inline-flex; align-items: stretch; border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; background: var(--card2); }
+.stepper button { width: 42px; border: 0; background: transparent; color: var(--fg); font-size: 20px; cursor: pointer; }
+.stepper button:hover { background: var(--line); }
+.stepper input { width: 80px; text-align: center; border: 0; border-left: 1px solid var(--line2); border-right: 1px solid var(--line2); border-radius: 0; -moz-appearance: textfield; }
+.stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; padding: 9px 14px; background: transparent; color: var(--fg); cursor: pointer; font: inherit; }
+.seg button.on { background: var(--acc); color: #fff; }
+@media (max-width: 560px) { .mappanel { right: 12px; top: 12px; width: calc(100% - 24px); } .maptools { top: auto; bottom: 12px; right: 12px; flex-direction: row; } .mapbar { bottom: 78px; } .mapbanner { right: 12px; top: 12px; } .mapawrap .mapa { height: 380px; } }
+.f.campo { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.f.campo .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.f.campo .actions button { flex: 0 0 auto; width: auto; }
+.f.campo .actions input { flex: 0 0 auto; }
+.seg button { white-space: nowrap; }
