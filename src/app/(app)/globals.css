@@ -673,3 +673,6 @@ a.quota { text-decoration:none; color:inherit; } .ok { color:var(--ok); }
 .f.campo .actions button { flex: 0 0 auto; width: auto; }
 .f.campo .actions input { flex: 0 0 auto; }
 .seg button { white-space: nowrap; }
+.grip { cursor: grab; color: var(--mut); font-size: 18px; user-select: none; }
+.ltable tr.arrastando { opacity: .4; }
+.ltable tr[draggable="true"]:hover { background: var(--card2); }
